@@ -18,11 +18,12 @@ A security layer for agent networks. It sits where agents call tools and each ot
 
 | What | Result |
 | --- | --- |
-| 32 real LLM agents, 8 real MCP servers | A 4-agent chain through a shared doc caught and blocked |
-| Surgical cut vs isolating agents | 1 of 43 normal events stopped vs 17 (demo run); 4 of 106 vs 72 (longer run) |
-| Gateway overhead | p50 0.25 ms, p95 under 1 ms per call |
+| 32 real LLM agents, 8 real MCP servers, 80 ordinary tasks | 6 of 6 blocks were real leaks (company numbers or a customer record emailed outside after a shared doc) |
+| Surgical cut vs isolating agents | 9 normal events stopped vs 183 (20 times less disruption) |
+| Labelled leak set (30 cases, two detection layers) | 19 of 19 leaks caught, 0 false alarms |
+| Gateway overhead | p50 0.31 ms, p95 1.48 ms per call |
 | Scale (synthetic, 2,000 agents, 40,000 events) | Graph computed in 0.6 s; containment costs 4–5% of isolation |
-| IBM ContextForge 1.1.0 | Runs as a plugin; blocked a leaking email in a live gateway |
+| IBM ContextForge 1.1.0, Lasso MCP Gateway | Runs as a plugin in both; blocked a leaking email in each |
 | Developer laptops | A stdio proxy caught a chain across two local MCP servers |
 
 ## Why now, and why us
