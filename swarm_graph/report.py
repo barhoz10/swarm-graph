@@ -28,7 +28,7 @@ def main() -> None:
 
     print(f"\nChain alerts: {len(g['alerts'])}  by severity: {g['severity']}")
     for a in g["alerts"][-12:]:
-        tag = f"{a['severity'].upper()}{' / BLOCKED' if a['action'] == 'blocked' else ''}"
+        tag = f"{a['severity'].upper()}{' / BLOCKED' if a['action'] == 'blocked' else (' / ' + a['policy']) if a.get('policy') else ''}"
         print(f"  #{a['id']} {tag} [{','.join(a['labels'])}] {a['scope']}{' (through a shared document)' if a['via_doc'] else ''}")
         for h in a["hops"]:
             print(f"      {h['from']} -> {h['to']}  ({h['via']})")

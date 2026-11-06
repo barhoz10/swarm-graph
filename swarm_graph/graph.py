@@ -189,7 +189,7 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
             sev = "likely"   # value matching found nothing, but the review found the facts reworded
         alerts.append({"id": e["id"], "severity": sev, "action": d.get("action", "allowed"),
                        "labels": e["labels"], "matched": d.get("matched", []), "agent": e["agent"],
-                       "egress": e["target"], "dest": d.get("dest", ""), "hops": hops,
+                       "egress": e["target"], "dest": d.get("dest", ""), "policy": d.get("policy"), "hops": hops,
                        "scope": "across agents" if len(agents_on) > 1 else "inside one agent",
                        "via_doc": any(h["from"].startswith("doc:") or h["to"].startswith("doc:") for h in hops),
                        "review": {k: rv[k] for k in ("reveals", "facts", "reason", "secs") if k in rv} if rv else None})

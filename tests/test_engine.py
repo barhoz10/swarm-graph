@@ -110,3 +110,22 @@ def test_redaction_keeps_private_values_out_of_the_log():
     assert "[finance.revenue_usd]" in scrubbed["body"] and scrubbed["to"] == "x@out.example"
     e.alert("c1", "a", "mail.send_email", d, ev=3, action="blocked", dest="x@out.example")
     assert all("=" not in m for m in log[-1]["detail"]["matched"])   # field names only
+
+
+def test_short_value_inside_a_longer_one_is_not_a_second_hit():
+    # Search returned two customers; the email goes to the second one's contact about their own account.
+    a, b = co.CUSTOMERS[0], co.CUSTOMERS[10]          # "Northwind" and "Northwind 2"
+    fp = leak.fingerprints("crm", json.dumps([a, b]))
+    body = {"to": b["email"], "body": f"Hi {b['contact'].split()[0]}, your {b['company']} account renews soon."}
+    hits = leak.match(fp, body)
+    assert {h["owner"] for h in hits} == {b["email"]}
+    assert leak.severity(hits, b["email"]) == "owner"
+
+
+def test_company_name_alone_alerts_but_does_not_block():
+    e, _ = make(enforce=True)
+    e.after_tool("c1", "lead-score", "crm", True, json.dumps([CUSTOMER]), ev=1)
+    d = e.before_egress("c1", "lead-score", {"query": CUSTOMER["company"]}, None)
+    assert d.severity == "confirmed" and not d.block
+    d2 = e.before_egress("c1", "lead-score", {"query": f"{CUSTOMER['company']} pays {CUSTOMER['mrr_usd']} a month"}, None)
+    assert d2.block                                  # an amount with it still blocks

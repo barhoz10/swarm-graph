@@ -250,7 +250,12 @@ async def observe_post(request: Request):
     ENGINE.after_tool(ctx_id, agent, p.get("label") if p.get("sensitive") else None, ok, text, ev,
                       doc_write=p.get("doc_write"), doc_read=p.get("doc_read"))
     if p["decision"].severity:
-        ENGINE.alert(ctx_id, agent, target, p["decision"], ev, "allowed", destination(args))
+        alert_id = ENGINE.alert(ctx_id, agent, target, p["decision"], ev, "allowed", destination(args))
+        values = ENGINE.ctx(ctx_id, agent)["values"]
+        if p["decision"].severity == "possible" and REVIEW and values:   # same second opinion as gateway calls
+            t = asyncio.create_task(review_later(alert_id, agent, target, ctx_id, list(values), args, destination(args)))
+            _tasks.add(t)
+            t.add_done_callback(_tasks.discard)
     return JSONResponse({"ok": True})
 
 

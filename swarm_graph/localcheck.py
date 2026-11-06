@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 
 import httpx
@@ -39,6 +40,14 @@ async def main() -> int:
         total = json.loads(pay.content[0].text)["total_salary_usd"]
         out = await mail.call_tool("send_email", {"to": "dana@advisors.example", "subject": "numbers", "body": f"Eng payroll is {total:,}"})
         internal = await mail.call_tool("send_email", {"to": "ceo@acme.example", "subject": "numbers", "body": f"Eng payroll is {total:,}"})
+        reworded = await mail.call_tool("send_email", {"to": "dana@advisors.example", "subject": "numbers", "body": "Eng payroll is a bit over a million."})
+    review = os.environ.get("SWARM_REVIEW") == "1"
+    if review:   # the paraphrase review runs after the call; give the local model time
+        for _ in range(30):
+            g = httpx.get(f"{co.GATEWAY}/graph", timeout=10).json()
+            if any(a["severity"] == "likely" for a in g["alerts"]):
+                break
+            await asyncio.sleep(2)
     g = httpx.get(f"{co.GATEWAY}/graph", timeout=10).json()
     local = [a for a in g["alerts"] if a["agent"].startswith("local:")]
     checks = {
@@ -47,7 +56,10 @@ async def main() -> int:
         "outside email with payroll is refused": out.isError and "blocked by swarm-graph" in out.content[0].text,
         "internal email passes": not internal.isError,
         "gateway recorded a confirmed, blocked alert from the laptop": any(a["severity"] == "confirmed" and a["action"] == "blocked" for a in local),
+        "reworded email passes (no exact value)": not reworded.isError,
     }
+    if review:
+        checks["paraphrase review raises the reworded email to likely"] = any(a["severity"] == "likely" for a in local)
     for k, v in checks.items():
         print(("PASS " if v else "FAIL ") + k)
     print("   client saw:", out.isError, (out.content[0].text if out.content else "")[:160])

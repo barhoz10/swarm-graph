@@ -197,7 +197,7 @@ function panel() {
   const al = data.alerts.slice().reverse();
   document.getElementById("alerts").innerHTML = !al.length ? "None yet." : al.map(a => `
     <div class="alert ${selected && selected.id === a.id ? "sel" : ""}" data-id="${a.id}">
-      <span class="sev ${a.severity}">${a.severity}${a.action === "blocked" ? " · blocked" : ""}</span>
+      <span class="sev ${a.severity}">${a.severity}${a.action === "blocked" ? " · blocked" : a.policy ? " · " + esc(a.policy) : ""}</span>
       <b>${esc(short(a.agent))}</b> → ${esc(a.egress)}${a.dest ? ` <span class="small">(${esc(a.dest)})</span>` : ""} <span class="small">#${a.id}</span>
       <div class="hops">${esc(a.scope)}${a.via_doc ? ", through a shared doc" : ""}: ${a.hops.map(h => esc(short(h.from))).concat(a.hops.length ? [esc(short(a.hops[a.hops.length - 1].to))] : []).join(" → ")}</div>
       ${a.matched.length ? `<div class="vals">${a.matched.slice(0, 4).map(esc).join(", ")}</div>` : ""}

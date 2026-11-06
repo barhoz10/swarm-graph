@@ -72,7 +72,8 @@ class Engine:
             return Decision()
         hits = leak.match(c["values"], args)
         sev = leak.severity(hits, recipient)
-        return Decision(sev, hits, block=(sev == "confirmed" and self.enforce))
+        blocking = [h for h in hits if h["field"] not in leak.ALERT_ONLY]   # alert-only fields never block alone
+        return Decision(sev, hits, block=(sev == "confirmed" and self.enforce and bool(blocking)))
 
     def after_tool(self, ctx_id: str, agent: str, label: str | None, ok: bool, result_text: str, ev: int,
                    doc_write: str | None = None, doc_read: str | None = None) -> None:
@@ -96,6 +97,8 @@ class Engine:
         c = self.ctx(ctx_id, agent)
         path = sorted({e for p in c["labels"].values() for e in p} | {ev})
         matched = [f"{h['label']}.{h['field']}" for h in decision.hits] if self.redact else decision.matched
-        return self.log("alert", agent, target, ctx_id, list(c["labels"]),
-                        {"rule": "sensitive data reached egress", "severity": decision.severity, "action": action,
-                         "dest": self.scrub(ctx_id, dest), "matched": matched, "path_events": path, "egress_event": ev})
+        detail = {"rule": "sensitive data reached egress", "severity": decision.severity, "action": action,
+                  "dest": self.scrub(ctx_id, dest), "matched": matched, "path_events": path, "egress_event": ev}
+        if decision.severity == "confirmed" and action == "allowed":
+            detail["policy"] = "alert only: " + ", ".join(sorted({h["field"] for h in decision.hits}))
+        return self.log("alert", agent, target, ctx_id, list(c["labels"]), detail)

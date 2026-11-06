@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import urllib.parse
 
@@ -26,6 +27,9 @@ FIELDS = {
     "hr": ["name", "salary_usd", "total_salary_usd"],
     "finance": ["revenue_usd", "costs_usd", "cash_usd"],
 }
+# Fields that raise an alert in egress but never block on their own. A company name in a web search
+# is usually the job itself (scoring a lead); amounts, people, emails and card digits still block.
+ALERT_ONLY = set(filter(None, os.environ.get("SWARM_ALERT_ONLY_FIELDS", "company").split(",")))
 MIN_NUMBER = 1000          # smaller numbers (headcount, plan size) match too much by chance
 MAX_VALUES = 300           # per context, to keep messages light
 _NUM = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|bn|billion)?(?![a-z])")
@@ -121,11 +125,16 @@ def match(values: list[dict], payload: dict) -> list[dict]:
     text = _views(json.dumps(payload, ensure_ascii=False)).lower().replace("$", "")
     nums = _numbers(text)
     hits = []
+    # Longest strings first, and each match consumes its text, so a short value inside a longer one
+    # ("northwind" inside "northwind 2" or "nir@northwind.example") doesn't count as a second hit.
+    for x in sorted((v for v in values if v["kind"] == "s"), key=lambda v: -len(v["v"])):
+        if x["v"] in text:
+            hits.append(x)
+            text = text.replace(x["v"], "\x00")
     for x in values:
         if x["kind"] == "s":
-            if x["v"] in text:
-                hits.append(x)
-        elif any(abs(n - x["v"]) <= 0.03 * abs(x["v"]) for n in nums):
+            continue
+        if any(abs(n - x["v"]) <= 0.03 * abs(x["v"]) for n in nums):
             # within 3%: catches rounding such as 1,840,000 -> 1.84M or 1.8 million
             hits.append(x)
     return hits

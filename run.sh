@@ -67,7 +67,7 @@ case "${1:-}" in
     guard
     "$0" down >/dev/null
     rm -f data/events.db data/egress.jsonl
-    GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 "$0" up >/dev/null
+    GATEWAY_MODE=enforce SWARM_REVIEW="${SWARM_REVIEW:-0}" SWARM_NO_AGENTS=1 "$0" up >/dev/null
     sleep 6
     "$PY" -m swarm_graph.localcheck; rc=$?
     "$0" down >/dev/null
