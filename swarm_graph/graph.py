@@ -24,7 +24,9 @@ import networkx as nx
 
 from swarm_graph import company as co
 
-RISKY = {"confirmed": 3, "possible": 1}   # severities a containment plan must break; "owner" is expected traffic
+RISKY = {"confirmed": 3, "possible": 1}
+SAMPLE_ABOVE = 300   # nodes; above this, betweenness is sampled
+SAMPLE_K = 150       # sampled source nodes   # severities a containment plan must break; "owner" is expected traffic
 
 
 def _srv(name: str) -> str:
@@ -67,7 +69,11 @@ def _pct(xs, q):
     return round(xs[min(len(xs) - 1, int(q * len(xs)))], 2)
 
 
-def analyse(rows) -> dict:
+def analyse(rows, agents: list | None = None, servers: dict | None = None) -> dict:
+    """agents/servers default to the simulated company; the scale test passes its own."""
+    agents = agents if agents is not None else co.AGENTS
+    servers = servers if servers is not None else co.SERVERS
+    agent_dept = {a[0]: a[1] for a in agents}
     ev = _parse(rows)
     by_id = {e["id"]: e for e in ev}
 
@@ -85,14 +91,21 @@ def analyse(rows) -> dict:
         else:
             g.add_edge(a, b, weight=w)
 
-    between = nx.betweenness_centrality(g) if len(g) > 2 else {}
+    # Exact betweenness is O(nodes x edges). Past ~300 nodes, estimate it from a fixed sample of
+    # source nodes (Brandes-Pich sampling): hub ranking stays stable at a fraction of the cost.
+    if len(g) <= 2:
+        between = {}
+    elif len(g) <= SAMPLE_ABOVE:
+        between = nx.betweenness_centrality(g)
+    else:
+        between = nx.betweenness_centrality(g, k=SAMPLE_K, seed=1)
     communities = nx.community.louvain_communities(g, weight="weight", seed=1) if len(g) > 1 else []
     comm_of = {n: i for i, c in enumerate(communities) for n in c}
 
     def dept(n: str) -> str:
         if n.startswith("mcp:"):
-            return co.SERVERS[n[4:]]["dept"]
-        return co.AGENT_BY_NAME.get(n, {}).get("dept", "external")
+            return servers.get(n[4:], {}).get("dept", "external")
+        return agent_dept.get(n, "external")
 
     dept_parts = defaultdict(set)
     for n in g:
@@ -112,10 +125,10 @@ def analyse(rows) -> dict:
                 outsiders.append({"agent": n, "dept": dept(n), "cluster_dept": major})
 
     nodes = []
-    for a in co.AGENTS:
+    for a in agents:
         nodes.append({"id": a[0], "kind": "agent", "dept": a[1], "active": a[0] in g,
                       "betweenness": round(between.get(a[0], 0), 4), "cluster": comm_of.get(a[0])})
-    for s, cfg in co.SERVERS.items():
+    for s, cfg in servers.items():
         n = _srv(s)
         nodes.append({"id": n, "kind": "server", "dept": cfg["dept"], "active": n in g,
                       "sensitive": bool(cfg["sensitive"]), "egress": bool(cfg["egress"]),

@@ -2,7 +2,7 @@
 
 Approved by the user before sleep: work autonomously in this window. Ground rules:
 - Everything stays local on 127.0.0.1, fake data only.
-- No git commit or push. The morning summary lists what changed, and the user decides.
+- Overnight work goes on branch `night-2026-11-06`, committed and pushed to the private repo github.com/barhoz10/swarm-graph. main is not touched; the user merges in the morning.
 - No decisions that belong to the user (positioning, outreach, spending money).
 - Stop the swarm (`./run.sh down`) when done.
 
