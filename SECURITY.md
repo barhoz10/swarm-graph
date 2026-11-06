@@ -30,7 +30,7 @@ Private data that a task read from a sensitive tool, then sent out (web, outside
 
 ## What the prototype itself exposes
 
-- **The event log holds payloads.** `data/events.db` stores tool arguments, including private values in blocked emails. It is as sensitive as the data it protects. Plan: store fingerprints and redacted arguments only, with an option to keep full payloads for investigation.
+- **The event log can hold payloads.** By default `data/events.db` stores tool arguments, including private values in blocked emails, which makes it as sensitive as the data it protects. With `SWARM_REDACT=1` (gateway) or `redact: true` (ContextForge plugin), every private value the task holds is masked as `[label.field]` in logged arguments, messages and destinations, and alerts record field names only. The fingerprints themselves stay in memory. Off by default so the demo can show what was caught. A deployment should turn it on.
 - **Control endpoints have no authentication** (`/cut`, `/observe`, `/inject`). They are bound to 127.0.0.1. A deployment needs auth on all of them.
 - **State is in memory, per process.** A restart forgets which tasks were tainted. Several gateway replicas need a shared store.
 - **The local proxy fails closed for egress** when the gateway is unreachable, and open for other calls. `SWARM_FAIL_OPEN=1` changes that.

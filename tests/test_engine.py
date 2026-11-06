@@ -95,3 +95,18 @@ def test_ordinary_payloads_stay_clean():
                  "See https://example.com/docs?id=a1b2c3d4e5f6a7b8",
                  "dGhpcyBpcyBqdXN0IGEgbm90ZQ== (base64 note)"):
         assert not leak.match(fp, {"body": text}), text
+
+
+def test_redaction_keeps_private_values_out_of_the_log():
+    e, log = make(enforce=True)
+    e.redact = True
+    e.after_tool("c1", "a", "finance", True, LEDGER, ev=1)
+    e.after_tool("c1", "a", "crm", True, json.dumps([CUSTOMER]), ev=2)
+    args = {"to": "x@out.example", "body": f"Revenue $1.84M, cash 5,320,000. Client {CUSTOMER['company']}, card {CUSTOMER['card_last4']}."}
+    d = e.before_egress("c1", "a", args, "x@out.example")
+    scrubbed = e.scrub("c1", args)
+    assert "1.84" not in scrubbed["body"] and "5,320,000" not in scrubbed["body"]
+    assert CUSTOMER["company"] not in scrubbed["body"] and CUSTOMER["card_last4"] not in scrubbed["body"]
+    assert "[finance.revenue_usd]" in scrubbed["body"] and scrubbed["to"] == "x@out.example"
+    e.alert("c1", "a", "mail.send_email", d, ev=3, action="blocked", dest="x@out.example")
+    assert all("=" not in m for m in log[-1]["detail"]["matched"])   # field names only

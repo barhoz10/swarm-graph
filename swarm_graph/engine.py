@@ -33,9 +33,10 @@ class Decision:
 
 
 class Engine:
-    def __init__(self, log: LogFn, enforce: bool = False):
+    def __init__(self, log: LogFn, enforce: bool = False, redact: bool = False):
         self.log = log
         self.enforce = enforce
+        self.redact = redact   # keep private values out of the event log
         self.contexts: dict[str, dict] = {}   # ctx -> {"agent", "labels": {label: [event ids]}, "values": [...]}
         self.docs: dict[str, dict] = {}       # shared doc -> {"labels", "values"}
 
@@ -85,9 +86,16 @@ class Engine:
         if ok and doc_read and doc_read in self.docs:
             self._merge(c, self.docs[doc_read]["labels"], self.docs[doc_read]["values"], ev)
 
+    def scrub(self, ctx_id: str, obj):
+        """obj with this task's private values masked, when redaction is on."""
+        if not self.redact:
+            return obj
+        return leak.redact(obj, self.contexts.get(ctx_id, {}).get("values", []))
+
     def alert(self, ctx_id: str, agent: str, target: str, decision: Decision, ev: int, action: str, dest: str) -> int:
         c = self.ctx(ctx_id, agent)
         path = sorted({e for p in c["labels"].values() for e in p} | {ev})
+        matched = [f"{h['label']}.{h['field']}" for h in decision.hits] if self.redact else decision.matched
         return self.log("alert", agent, target, ctx_id, list(c["labels"]),
                         {"rule": "sensitive data reached egress", "severity": decision.severity, "action": action,
-                         "dest": dest, "matched": decision.matched, "path_events": path, "egress_event": ev})
+                         "dest": self.scrub(ctx_id, dest), "matched": matched, "path_events": path, "egress_event": ev})

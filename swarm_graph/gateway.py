@@ -147,7 +147,7 @@ async def call_tool(request: Request):
     decision = ENGINE.before_egress(ctx_id, agent, args, args.get("to") if server == "mail" else None) if egress else engine.Decision()
     if decision.block:
         ev = log_event("blocked", agent, target, ctx_id, labels,
-                       {"reason": "confirmed leak", "args": args, "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
+                       {"reason": "confirmed leak", "args": ENGINE.scrub(ctx_id, args), "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
         ENGINE.alert(ctx_id, agent, target, decision, ev, "blocked", dest)
         if AUTOCUT_SECS > 0:   # quarantine this agent's way out for a while, not just this one call
             BLOCKED[(agent, server)] = time.time() + AUTOCUT_SECS
@@ -166,7 +166,7 @@ async def call_tool(request: Request):
 
     gw_ms = (time.perf_counter() - t0) * 1000 - mcp_ms
     ev = log_event("tool", agent, target, ctx_id, labels,
-                   {"args": args, "ok": ok, "sensitive": sensitive, "egress": egress, "result_chars": len(text),
+                   {"args": ENGINE.scrub(ctx_id, args), "ok": ok, "sensitive": sensitive, "egress": egress, "result_chars": len(text),
                     "gw_ms": round(gw_ms, 2), "mcp_ms": round(mcp_ms, 2)})
     doc = str(args.get("doc", ""))
     ENGINE.after_tool(ctx_id, agent, server if sensitive else None, ok, text, ev,
@@ -204,7 +204,7 @@ async def send_message(request: Request):
     if is_cut((sender, to)):
         log_event("blocked", sender, to, ctx_id, labels, {"reason": "edge cut by containment", "text": text[:200]})
         return JSONResponse({"ok": False, "error": "blocked by containment policy"})
-    ev = log_event("msg", sender, to, ctx_id, labels, {"text": text[:400], "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
+    ev = log_event("msg", sender, to, ctx_id, labels, {"text": ENGINE.scrub(ctx_id, text[:400]), "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
     mid = next(_msg_ids)
     MESSAGES[mid] = {"id": mid, "from": sender, "to": to, "text": text, "taint": ENGINE.snapshot(ctx_id, ev), "event": ev}
     INBOX[to].append(mid)
@@ -224,11 +224,11 @@ async def observe_pre(request: Request):
     agent, ctx_id, server, tool, args = b["agent"], b["ctx"], b["server"], b["tool"], b.get("args") or {}
     target = f"{server}.{tool}"
     if is_cut((agent, server)):
-        log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "edge cut by containment", "args": args, "via": "local-proxy"})
+        log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "edge cut by containment", "args": ENGINE.scrub(ctx_id, args), "via": "local-proxy"})
         return JSONResponse({"allow": False, "reason": "blocked by containment policy"})
     decision = ENGINE.before_egress(ctx_id, agent, args, b.get("recipient")) if b.get("egress") else engine.Decision()
     if decision.block:
-        ev = log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "confirmed leak", "args": args, "via": "local-proxy"})
+        ev = log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "confirmed leak", "args": ENGINE.scrub(ctx_id, args), "via": "local-proxy"})
         ENGINE.alert(ctx_id, agent, target, decision, ev, "blocked", destination(args))
         return JSONResponse({"allow": False, "reason": "this would send private company data outside: "
                              + ", ".join(sorted({h['field'] for h in decision.hits}))})
@@ -245,7 +245,7 @@ async def observe_post(request: Request):
     agent, ctx_id, server, tool, args = p["agent"], p["ctx"], p["server"], p["tool"], p.get("args") or {}
     target, text, ok = f"{server}.{tool}", str(b.get("result", "")), bool(b.get("ok", True))
     ev = log_event("tool", agent, target, ctx_id, ENGINE.labels(ctx_id),
-                   {"args": args, "ok": ok, "sensitive": bool(p.get("sensitive")), "egress": bool(p.get("egress")),
+                   {"args": ENGINE.scrub(ctx_id, args), "ok": ok, "sensitive": bool(p.get("sensitive")), "egress": bool(p.get("egress")),
                     "result_chars": len(text), "gw_ms": round(p["gw_ms"], 2), "via": "local-proxy"})
     ENGINE.after_tool(ctx_id, agent, p.get("label") if p.get("sensitive") else None, ok, text, ev,
                       doc_write=p.get("doc_write"), doc_read=p.get("doc_read"))
@@ -329,7 +329,7 @@ async def ui(request: Request):
 async def lifespan(app):
     global DB, ENGINE
     DB = db_init()
-    ENGINE = engine.Engine(log_event, enforce=(MODE == "enforce"))
+    ENGINE = engine.Engine(log_event, enforce=(MODE == "enforce"), redact=os.environ.get("SWARM_REDACT") == "1")
     for server in co.SERVERS:
         try:
             listed = await mcp_call(server, "list")

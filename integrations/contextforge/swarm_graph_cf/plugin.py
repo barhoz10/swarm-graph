@@ -118,6 +118,7 @@ class SwarmGraphPlugin(Plugin):
         mode = str(getattr(config.mode, "value", config.mode)).lower()
         enforce = mode not in ("audit", "fire_and_forget", "disabled", "permissive") and cfg.get("block_confirmed", True)
         self.engine = _shared_engine(cfg.get("events_db", "data/contextforge-events.db"), enforce)
+        self.engine.redact = bool(cfg.get("redact", False))   # keep private values out of the event log
 
     # ------------------------------------------------------------ identity
     def _who(self, payload_headers: Any, context: PluginContext, extensions: Any = None) -> tuple[str, str]:
@@ -166,7 +167,7 @@ class SwarmGraphPlugin(Plugin):
         context.state["swarm"]["decision"] = d
         if d.block:
             ev = self.engine.log("blocked", agent, payload.name, ctx, self.engine.labels(ctx),
-                                 {"reason": "confirmed leak", "args": args})
+                                 {"reason": "confirmed leak", "args": self.engine.scrub(ctx, args)})
             self.engine.alert(ctx, agent, payload.name, d, ev, "blocked", self._dest(args))
             fields = ", ".join(sorted({h["field"] for h in d.hits}))
             return ToolPreInvokeResult(
@@ -185,7 +186,7 @@ class SwarmGraphPlugin(Plugin):
         text = _text(payload.result)
         label = self.sensitive.get(payload.name)
         ev = self.engine.log("tool", agent, payload.name, ctx, self.engine.labels(ctx),
-                             {"args": args, "ok": True, "sensitive": bool(label), "egress": st.get("egress", False),
+                             {"args": self.engine.scrub(ctx, args), "ok": True, "sensitive": bool(label), "egress": st.get("egress", False),
                               "result_chars": len(text)})
         doc_arg_w, doc_arg_r = self.doc_write.get("arg", "doc"), self.doc_read.get("arg", "doc")
         self.engine.after_tool(

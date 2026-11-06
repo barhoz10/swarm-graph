@@ -145,3 +145,36 @@ def show(h: dict) -> str:
     if h["kind"] == "n":
         v = f"{v:,.0f}"
     return f"{h['label']}.{h['field']}={v}"
+
+
+def redact(obj, values: list[dict]):
+    """A copy of obj (args dict, message text) with private values masked as [label.field].
+    Strings: exact, case-insensitive occurrences. Numbers: digit runs within 3% of a private amount."""
+    strings = sorted({x["v"] for x in values if x["kind"] == "s"}, key=len, reverse=True)
+    names = {x["v"]: f"[{x['label']}.{x['field']}]" for x in values if x["kind"] == "s"}
+    nums = [(x["v"], f"[{x['label']}.{x['field']}]") for x in values if x["kind"] == "n"]
+
+    def one(text: str) -> str:
+        for sv in strings:
+            text = re.sub(re.escape(sv), names[sv], text, flags=re.IGNORECASE)
+
+        def num(m):
+            try:
+                n = float(m.group(1).replace(",", "")) * _MULT[(m.group(2) or "").lower() or None]
+            except (ValueError, KeyError):
+                return m.group(0)
+            for v, tag in nums:
+                if abs(n - v) <= 0.03 * abs(v):
+                    return tag
+            return m.group(0)
+        return re.sub(r"\$?(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|bn|billion)?(?![a-z])", num, text, flags=re.IGNORECASE)
+
+    if isinstance(obj, str):
+        return one(obj)
+    if isinstance(obj, dict):
+        return {k: redact(v, values) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [redact(v, values) for v in obj]
+    if isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        return one(str(obj)) if any(abs(obj - v) <= 0.03 * abs(v) for v, _ in nums) else obj
+    return obj

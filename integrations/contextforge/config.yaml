@@ -15,6 +15,7 @@ plugins:
     capabilities: ["read_headers", "read_agent"]   # identity and task context from extensions.http / extensions.agent
     config:
       events_db: "data/contextforge-events.db"
+      redact: true             # private values masked as [label.field] in the event log
       internal_domain: "acme.example"
       recipient_arg: "to"
       sensitive_tools:       # tool -> label; results of these taint the task
