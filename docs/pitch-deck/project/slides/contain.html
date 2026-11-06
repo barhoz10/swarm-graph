@@ -1,0 +1,16 @@
+<section id="contain" data-transition="fade" style="background:#F4F2EC;color:#1B2733;font-family:Inter, Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;justify-content:space-between;gap:48px">
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1">Contain without shutting agents down</h2>
+<div style="display:flex;flex-direction:row;gap:48px">
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FCE7DE;border-radius:16px;padding:48px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:160px;font-weight:700;line-height:1;color:#9A2E0C">9</p>
+<p style="font-size:32px;line-height:1.35">normal events stopped by the surgical cut: 3 edges between agents and tools</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:12px;background:#FFFFFF;border:2px solid #C9CFD4;border-radius:16px;padding:48px">
+<p style="font-family:'Space Grotesk', Arial, sans-serif;font-size:160px;font-weight:700;line-height:1;color:#4A5568">183</p>
+<p style="font-size:32px;line-height:1.35">normal events stopped by isolating the agents that sent data out</p>
+</div>
+</div>
+<p style="font-size:44px;font-weight:600">20 times less disruption, from a minimum cut on the live graph.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#6A7179">Second 80-task run, 351 calls. First run: 15 vs 195. Synthetic test at 2,000 agents: the cut costs 4 to 5% of isolation.</p>
+<aside>Today the response to a misbehaving agent is to turn it off, which stops everything it does. The graph finds the smallest set of edges that breaks every risky chain seen, weighted by how much normal traffic each edge carries. Here: 9 events instead of 183.</aside>
+</section>

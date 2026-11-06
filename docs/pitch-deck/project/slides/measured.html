@@ -1,0 +1,13 @@
+<section id="measured" data-transition="fade" style="background:#F4F2EC;color:#1B2733;font-family:Inter, Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;gap:56px">
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1">Measured, not claimed</h2>
+<table style="font-size:32px;color:#1B2733">
+<tr><th style="width:46%;text-align:left">Measure</th><th style="width:54%;text-align:left">Result</th></tr>
+<tr><td>Blocks that were real leaks</td><td>6 of 6 (first run, before two fixes: 6 of 10)</td></tr>
+<tr><td>Labelled leak set, two layers together</td><td>19 of 19 caught, 0 false alarms (30 cases)</td></tr>
+<tr><td>Added latency per call</td><td>0.31 ms median, 1.48 ms at p95</td></tr>
+<tr><td>Graph at 2,000 agents</td><td>Computed in 0.6 s</td></tr>
+<tr><td>Evasion: base64, hex, URL, split across calls</td><td>Caught inline, 0.1 ms per call</td></tr>
+</table>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#6A7179">Simulated company and a small, self-written test set: these measure the design. Real precision needs design-partner traffic.</p>
+<aside>Two detection layers: value matching inline (precision 1.00, recall 0.68 alone) and a local model for paraphrases after the call (1.00 and 0.95 alone). In the first LLM run, 4 of 10 blocks were wrong: a substring bug and a missing policy for company names. Both were fixed and the second run had 6 of 6 right. The caveat in the footer is real and should be said out loud.</aside>
+</section>

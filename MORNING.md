@@ -26,7 +26,7 @@
 | **תוסף Lasso** | אומת מקצה לקצה, 5/5 בדיקות. **מצאתי באג ב-Lasso עצמו** (שורה אחת) | `integrations/lasso/` |
 | **Proxy מקומי** | client מפעיל שני שרתי MCP דרך ה-proxy, ושרשרת ביניהם נחסמת | `swarm_graph/localproxy.py`, `./run.sh localcheck` |
 | **Discovery** | כלי שקורא את הגדרות Claude Desktop, Cursor, Claude Code ו-Windsurf, ומראה אילו שרתי MCP לא מוגנים | `swarm_graph/discover.py` |
-| **עמידות להצפנה** | base64, hex, URL, ספרות מופרדות וטקסט הפוך נתפסים עכשיו (קודם רק טקסט רגיל). 0 false positives, 0.1ms | `swarm_graph/leak.py` |
+| **עמידות להצפנה ולפיצול** | base64, hex, URL, ספרות מופרדות וטקסט הפוך נתפסים עכשיו (קודם רק טקסט רגיל). גם ערך שמפוצל בין כמה קריאות ("1,8" ואחר כך "40,000") נתפס. 0 false positives, 0.1ms | `swarm_graph/leak.py`, `engine.py` |
 | **מדידה** | value matching: 1.00 / 0.68. המודל: 1.00 / 0.95. שניהם יחד: 1.00 / 1.00 (30 מקרים) | `docs/eval-results.md` |
 | **ריצות LLM ארוכות** | שתי ריצות של 80 משימות. אחרי התיקונים: 6/6 חסימות נכונות, והחיתוך זול פי 20 מבידוד | `docs/llm-run-2026-11-06.md` |
 | **מדיניות לפי שדה** | שם חברה רק מתריע ולא חוסם, כברירת מחדל. סכומים, אנשים, מיילים וכרטיסים חוסמים | `SWARM_ALERT_ONLY_FIELDS` |
@@ -35,9 +35,17 @@
 | **Redaction** | מצב שבו ה-log לא שומר את המידע הפרטי עצמו | `SWARM_REDACT=1` |
 | **Auto-cut** | דליפה מאומתת מבודדת גם את קשת היציאה של הסוכן לכמה דקות | `SWARM_AUTOCUT_SECS=300` |
 | **מצב דמו** | פקודה אחת שמריצה את הסיפור כולו, עם כפתור Apply cut ופאנל "Latest incident" בשפה פשוטה | `./run.sh demo` |
-| **בדיקות** | 20 unit tests. smoke 7/7, localcheck 7/7 (כולל בדיקת פרפרזות), ContextForge 7/7, Lasso 5/5 | `pytest`, `./run.sh smoke` |
+| **בדיקות** | 22 unit tests. smoke 7/7, localcheck 7/7 (כולל בדיקת פרפרזות), ContextForge 7/7, Lasso 5/5 | `pytest`, `./run.sh smoke` |
 | **עמידות לריצה ארוכה** | המצב בזיכרון מוגבל (LRU), כדי שה-gateway לא יגדל בלי סוף | `swarm_graph/engine.py` |
 | **Threat model** | איך עוקפים אותנו, ומה אב-הטיפוס עצמו חושף | `SECURITY.md` |
+
+## מצגת
+
+**[טיוטת pitch deck, 11 שקפים](https://claude.ai/artifact/VzX2a47JULkepSYqmnc9XE)** (פרטית, רק אתה רואה אותה):
+- המבנה: הבעיה, למה הכלים מפספסים, מה אנחנו עושים, הדליפה שנתפסה, חיתוך כירורגי (9 מול 183), מדידות, איפה זה רץ, שוק, מגבלות, ה-ask.
+- לכל שקף יש הערות דובר.
+- הקוד שלה נשמר ב-`docs/pitch-deck/`.
+- **לפני שמשתמשים בה מול גורם חיצוני:** את KPMG (9% ל-18%) ואת רכישת Prompt Security על ידי SentinelOne לא בדקתי בעצמי. שניהם הגיעו מהדוח של Gemini ומאתרי סיכום. בשקף האחרון יש placeholders לשם ולמייל, ואת ה-ask הכספי השארתי להחלטתך.
 
 ## מחקר ומסמכים
 

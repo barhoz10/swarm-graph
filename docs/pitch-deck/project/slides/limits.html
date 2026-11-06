@@ -1,0 +1,11 @@
+<section id="limits" data-transition="fade" style="background:#F4F2EC;color:#1B2733;font-family:Inter, Arial, sans-serif;padding:128px;display:flex;flex-direction:column;gap:48px">
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1">What is not proven yet</h2>
+<ul style="font-size:36px;line-height:1.5;color:#1B2733">
+<li><b>Real traffic.</b> All results come from a simulated company with fake data.</li>
+<li><b>Agents that skip every gateway.</b> The local proxy and the scan cover local servers, not direct API calls.</li>
+<li><b>Heavy encodings.</b> Encryption or compression hide values; the task is still flagged.</li>
+<li><b>Task context.</b> Hops between requests need a header agents forward, like tracing.</li>
+<li><b>Scale in production.</b> State is in memory per gateway; replicas need a shared store.</li>
+</ul>
+<aside>Say these before anyone asks. The full threat model is in SECURITY.md in the repository. The biggest open question is not technical: whether teams running multi-agent systems feel this problem today enough to install something.</aside>
+</section>
