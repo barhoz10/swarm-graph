@@ -5,7 +5,7 @@
 ## הכנה (5 דקות, לפני שמקליטים)
 
 ```bash
-cd ~/Documents/Projects/swarm-graph
+cd ~/Documents/Projects/swarm-graph/code
 ollama ps                      # לוודא ש-qwen3:14b זמין
 ./run.sh demo                  # מתחיל נקי, במצב enforce, ושולח 7 משימות לאורך כ-2 דקות
 ```

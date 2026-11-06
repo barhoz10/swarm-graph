@@ -4,6 +4,18 @@ A working prototype of **network security for agent swarms**: real LLM agents, r
 
 Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (web, external mail, payments) never touch the internet: they record what an agent tried to send.
 
+## Repository layout
+
+| Folder | What is in it |
+| --- | --- |
+| `code/` | The prototype: `swarm_graph/` (engine, gateway, graph, demo), `integrations/` (ContextForge, Lasso, agentgateway plan), `tests/`, `run.sh`, `SECURITY.md`. Run every command from here: `cd code && ./run.sh demo` |
+| `docs/strategy/` | Product, strategy, demo, market and ICP definitions, the thesis, the partner's safe-autonomy direction, roadmap, one-pager, outreach drafts |
+| `docs/demo/` | Demo script, pilot guide, sample pilot report |
+| `docs/research/` | Market research and the research prompt |
+| `docs/results/` | Measured results: eval, latency, scale, LLM run (written by the scripts in `code/`) |
+| `docs/pitch-deck/` | Copy of the pitch deck |
+| `docs/archive/` | Night-session notes |
+
 ## How it fits
 
 ```mermaid
@@ -81,6 +93,7 @@ Requires Ollama with a tool-calling model (`ollama pull qwen3:14b`) and [uv](htt
 
 ```bash
 uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+cd code
 ./run.sh up                       # servers, gateway, agents (GATEWAY_MODE=enforce ./run.sh up to block)
 open http://127.0.0.1:8700/ui     # live dashboard
 ./run.sh drive --every 5 --count 30

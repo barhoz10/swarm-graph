@@ -22,7 +22,7 @@ from mcp.client.streamable_http import streamablehttp_client
 
 from swarm_graph import company as co
 
-OUT = Path(__file__).resolve().parent.parent / "docs" / "latency.md"
+OUT = Path(__file__).resolve().parents[2] / "docs" / "results" / "latency.md"
 N = 300
 
 
