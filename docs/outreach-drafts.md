@@ -47,3 +47,17 @@
 4. יש לכם gateway? איזה? מי הבעלים שלו?
 5. **הייתם מתקינים את זה בפיילוט? מה היה עוצר אתכם?**
 6. מה היה גורם לכם לשלם על זה, ומי היה משלם?
+
+## טיוטה 4: issue ל-Lasso על הבאג שמצאתי (אם תחליט)
+
+זו פתיחה טבעית: תיקון אמיתי ל-repo שלהם, ובמקביל היכרות עם הצוות. כדי לפתוח issue או PR צריך חשבון GitHub ציבורי. ההחלטה שלך.
+
+> **Blocked tool calls return an invalid CallToolResult (`outputs` instead of `content`)**
+>
+> In `mcp_gateway/gateway.py` (v1.2.1), when a guardrail blocks a call (`SanitizationError`), the handler returns `types.CallToolResult(outputs=[{"type": "error", ...}])`. `CallToolResult` has no `outputs` field, so the client gets a pydantic validation error instead of the policy message. The same pattern appears in the generic exception branch below it.
+>
+> Fix: `types.CallToolResult(content=[types.TextContent(type="text", text=f"Gateway policy violation: {se}")], isError=True)`.
+>
+> Also: 1.2.1 imports `mcp.server.fastmcp`, which MCP SDK 2.x removed. Installing with a current `mcp` fails at startup unless `mcp<2` is pinned.
+>
+> Found while writing a guardrail plugin that tracks sensitive data across servers in one session. Happy to send a PR.
