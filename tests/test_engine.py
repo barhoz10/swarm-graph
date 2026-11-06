@@ -75,3 +75,23 @@ def test_rewritten_numbers_match_within_3_percent():
     for text in ("1,840,000", "$1.84M", "1.8 million", "1840k"):
         assert leak.match(fp, {"t": text}), text
     assert not leak.match(fp, {"t": "about 2.5 million"})
+
+
+def test_simple_encodings_do_not_hide_values():
+    import base64
+    import urllib.parse
+    fp = leak.fingerprints("finance", LEDGER) + leak.fingerprints("crm", json.dumps([CUSTOMER]))
+    for text in (base64.b64encode(b"revenue 1840000").decode(),
+                 "revenue 1840000".encode().hex(),
+                 urllib.parse.quote(CUSTOMER["email"]),
+                 " ".join(CUSTOMER["card_last4"]),
+                 "1840000"[::-1]):
+        assert leak.match(fp, {"body": text}), text
+
+
+def test_ordinary_payloads_stay_clean():
+    fp = leak.fingerprints("finance", LEDGER)
+    for text in ("Quarterly sync moved to Thursday 10:00, room 4-2-1",
+                 "See https://example.com/docs?id=a1b2c3d4e5f6a7b8",
+                 "dGhpcyBpcyBqdXN0IGEgbm90ZQ== (base64 note)"):
+        assert not leak.match(fp, {"body": text}), text

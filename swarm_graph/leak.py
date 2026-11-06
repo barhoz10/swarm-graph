@@ -15,8 +15,10 @@ Severity of a chain alert:
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
+import urllib.parse
 
 # Which fields of each sensitive server's results are private values.
 FIELDS = {
@@ -78,9 +80,45 @@ def _numbers(text: str) -> list[float]:
     return found
 
 
+_B64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
+_HEX = re.compile(r"\b(?:[0-9a-fA-F]{2}){6,}\b")
+_SPACED_DIGITS = re.compile(r"(?<!\d)\d(?:[ .\-_/]\d){3,}(?!\d)")
+
+
+def _views(raw: str) -> str:
+    """The payload plus decoded and normalized forms of it, so simple encodings don't hide values:
+    URL encoding, base64 and hex chunks, digits split by separators ("8 4 2 4"), reversed text."""
+    views = [raw]
+    try:
+        views.append(urllib.parse.unquote_plus(raw))
+    except Exception:  # noqa: BLE001
+        pass
+    for m in _B64.finditer(raw):
+        chunk = m.group(0)
+        for dec in (base64.b64decode, base64.urlsafe_b64decode):
+            try:
+                out = dec(chunk + "=" * (-len(chunk) % 4)).decode("utf-8")
+            except Exception:  # noqa: BLE001
+                continue
+            if out.isprintable():
+                views.append(out)
+                break
+    for m in _HEX.finditer(raw):
+        try:
+            out = bytes.fromhex(m.group(0)).decode("utf-8")
+            if out.isprintable():
+                views.append(out)
+        except Exception:  # noqa: BLE001
+            pass
+    joined = "\n".join(views)
+    views.append(_SPACED_DIGITS.sub(lambda m: re.sub(r"\D", "", m.group(0)), joined))
+    views.append(joined[::-1])
+    return "\n".join(views)
+
+
 def match(values: list[dict], payload: dict) -> list[dict]:
-    """Private values that appear in an outgoing payload."""
-    text = json.dumps(payload, ensure_ascii=False).lower().replace("$", "")
+    """Private values that appear in an outgoing payload, also under simple encodings."""
+    text = _views(json.dumps(payload, ensure_ascii=False)).lower().replace("$", "")
     nums = _numbers(text)
     hits = []
     for x in values:
