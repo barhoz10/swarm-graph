@@ -6,11 +6,18 @@ For a design partner that runs AI agents through an MCP gateway. The goal: find 
 
 | You run | Install | Notes |
 | --- | --- | --- |
-| IBM ContextForge | The `swarm_graph_cf` plugin: `integrations/contextforge/` | `mode: audit` = alerts only. Header passthrough for `X-Swarm-Agent` and `X-Swarm-Ctx`, globally and per gateway |
-| Lasso MCP Gateway | The `swarm-graph` guardrail: `integrations/lasso/` | `"enforce": false` in the JSON config = alerts only |
-| Local MCP servers on laptops | `swarm_graph/localproxy.py` around each server; `swarm_graph/discover.py` lists the servers that aren't covered | `GATEWAY_MODE=monitor` on the collector |
+| IBM ContextForge | The `swarm_graph_cf` plugin: `code/integrations/contextforge/` | `mode: audit` = alerts only. Header passthrough for `X-Swarm-Agent` and `X-Swarm-Ctx`, globally and per gateway |
+| Lasso MCP Gateway | The `swarm-graph` guardrail: `code/integrations/lasso/` | `"enforce": false` in the JSON config = alerts only |
+| Local MCP servers on laptops | `code/swarm_graph/localproxy.py` around each server; `code/swarm_graph/discover.py` lists the servers that aren't covered | `GATEWAY_MODE=monitor` on the collector |
 
 Then classify your tools. `python -m swarm_graph.classify` suggests which tools return private data and which send data out. You confirm the list; a missed tool is a blind spot.
+
+Then set the policy with your security team. Defaults are provided, and you only confirm them:
+
+- **Sensitive data:** taken from your DLP classifier and labels where available.
+- **Trusted and untrusted sources:** inbound mail, web pages, outside agents and unknown skills start as untrusted.
+- **Impact of each action:** high (payments, permission changes, deletion, production config, sending out) down to none (reads).
+- **Boundaries per workflow:** for example, a payment budget, or settings that must not be weakened.
 
 ## What we collect, and what we don't
 

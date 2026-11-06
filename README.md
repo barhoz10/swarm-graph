@@ -1,6 +1,6 @@
 # swarm-graph
 
-A working prototype of **network security for agent swarms**: real LLM agents, real MCP servers, and a gateway that sees every interaction, tracks where sensitive data goes, and alerts when it reaches a way out of the company.
+A working prototype of **security for agent networks**: *Secure the swarm. Unlock autonomy.* One graph and one engine cover three risks: a **leak chain** (private data, found by the customer's DLP classifier, travels across agents and leaves), **poisoning** (untrusted input from mail, web, outside agents or skills reaches a high-impact action), and **collective risk** (allowed actions that together cross a business limit). The prototype implements the leak chain today; poisoning and collective risk are specified in `docs/strategy/product-spec.md`.
 
 Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (web, external mail, payments) never touch the internet: they record what an agent tried to send.
 
@@ -9,12 +9,24 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | Folder | What is in it |
 | --- | --- |
 | `code/` | The prototype: `swarm_graph/` (engine, gateway, graph, demo), `integrations/` (ContextForge, Lasso, agentgateway plan), `tests/`, `run.sh`, `SECURITY.md`. Run every command from here: `cd code && ./run.sh demo` |
-| `docs/strategy/` | Product, strategy, demo, market and ICP definitions, the thesis, the partner's safe-autonomy direction, roadmap, one-pager, outreach drafts |
-| `docs/demo/` | Demo script, pilot guide, sample pilot report |
-| `docs/research/` | Market research and the research prompt |
+| `docs/strategy/` | The documents below |
+| `docs/demo/` | Pilot guide and a sample pilot report |
+| `docs/research/` | The market research prompt |
 | `docs/results/` | Measured results: eval, latency, scale, LLM run (written by the scripts in `code/`) |
 | `docs/pitch-deck/` | Copy of the pitch deck |
-| `docs/archive/` | Night-session notes |
+
+## Documents (one topic each)
+
+| Document | Answers |
+| --- | --- |
+| `docs/strategy/product-spec.md` | What we build: the three capabilities, what the security team configures, data sources, staying independent, architecture, responses, phases, demo scenarios |
+| `docs/strategy/strategy-definition.md` | Why and how we win: vision, positioning, buyer, business model, go-to-market, moat, roadmap, funding |
+| `docs/strategy/icp-definition.md` | Who we sell to first, and how to qualify them |
+| `docs/strategy/market-and-threats.md` | The market, the players, and why it is or is not dangerous for us |
+| `docs/strategy/demo-definition.md` | How to present the demo: audiences, script, versions, hard questions |
+| `docs/strategy/safe-autonomy-strategy.md` | The partner's safe-autonomy direction (source for the umbrella and collective risk) |
+| `docs/strategy/pitch-onepager.md` | One page to send |
+| `docs/strategy/outreach-drafts.md` | Outreach drafts, nothing sent |
 
 ## How it fits
 

@@ -17,7 +17,7 @@
 2. **Test one representative scenario:** untrusted incident ticket → multiple agents → shared runbook → proposed production security change. Include a *cumulative* policy violation across otherwise legitimate agent actions, not only an obvious single forbidden call.
 3. **Compare three baselines:** existing per-tool IAM/change approval, full swarm shutdown, and proposed cross-agent risk control. Demonstrate incremental protection rather than assuming current controls fail.
 4. **Measure business impact and risk together:** safe task-completion rate, prevented unauthorized/high-impact actions, legitimate work interrupted, time-to-containment, false blocks, p95 overhead, and uncovered action paths.
-5. **Keep roadmap discipline:** no new feature expansion until the five customer conversations required by [ROADMAP.md](ROADMAP.md) are completed.
+5. **Keep roadmap discipline:** no new feature expansion until the five customer conversations required by [strategy-definition.md](strategy-definition.md) are completed.
 
 ## The Deep Pain / Buyer
 

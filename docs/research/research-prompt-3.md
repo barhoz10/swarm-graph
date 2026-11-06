@@ -87,6 +87,12 @@ Two kinds: Agent Skills (SKILL.md packages loaded into agents) and A2A skills (c
 4. A2A Agent Cards: are signed cards (and verification of what a card claims) shipped in A2A SDKs and gateways? Any incidents with forged or lying cards?
 5. Would an enterprise buyer treat "skills inventory + skill blast radius + runtime data-flow control" as part of agent security, or as a separate supply-chain budget (AppSec / software supply chain)?
 
+### M. Poisoning, collective risk and integrations
+1. Real incidents (2024 to 2026) where untrusted input (inbound email, web page, outside agent, skill) travelled through several agents and ended in a high-impact action: payment, permission change, deletion, production change. Primary sources only.
+2. Who sells controls for "collective" or cumulative agent risk (several allowed actions that together cross a business limit)? Salt Autonomous Defense, agent change-management, policy engines. Capability level, with sources.
+3. Integration risk: which DLP, discovery and identity vendors (Microsoft Purview, Agent 365, Zenity, Noma, Okta, Entra, Astrix) expose APIs that a third party may use, and under what terms? Any cases of a platform closing an API to a security startup?
+4. Products that grew by riding on other vendors' data (Wiz, Abnormal Security, SOAR vendors): what made them defensible, and what went wrong for the ones that failed.
+
 ### K. Evidence against us
 Find the strongest evidence that this thesis is wrong: surveys where multi-agent systems stay experimental, CISO priority lists without agent-to-agent risk, failed or pivoted startups in this space, or analysts arguing per-call controls are enough. Don't soften it.
 
