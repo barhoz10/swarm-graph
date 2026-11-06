@@ -4,6 +4,33 @@ A working prototype of **network security for agent swarms**: real LLM agents, r
 
 Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (web, external mail, payments) never touch the internet: they record what an agent tried to send.
 
+## How it fits
+
+```mermaid
+flowchart LR
+  subgraph agents["Agent network"]
+    A1[agent] -- A2A / messages --> A2[agent]
+    A2 -- writes --> D[(shared doc)]
+    D -- read later --> A3[agent]
+  end
+  subgraph where["Where swarm-graph runs"]
+    CF["ContextForge plugin"]
+    LA["Lasso guardrail"]
+    LP["Local proxy (laptops)"]
+    GW["Own gateway"]
+  end
+  A1 & A2 & A3 --> where
+  where --> E{{"Taint engine<br/>labels + value fingerprints"}}
+  E -- "confirmed leak" --> X[block inline]
+  E -- "possible" --> R["Paraphrase review<br/>(local model, after the call)"]
+  E -- events --> G["Graph engine<br/>hubs, clusters, minimum cut"]
+  G --> UI["Dashboard: incident, suggested cut"]
+  where --> T1[(HR / CRM / finance)]
+  where --> T2[["web / outside email / payments"]]
+```
+
+Every integration drives the same engine (`swarm_graph/engine.py`) and writes the same event log, so the graph engine and the dashboard work on any of them.
+
 ## What runs
 
 | Part | What it is |
