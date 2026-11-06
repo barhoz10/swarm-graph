@@ -13,6 +13,14 @@ cd "$(dirname "$0")"
 PY=.venv/bin/python
 mkdir -p logs data
 
+# Test commands restart the swarm and wipe events; refuse while a real-agent run is going.
+guard() {
+  if pgrep -f "swarm_graph.agents" >/dev/null && [ "${FORCE:-0}" != "1" ]; then
+    echo "A swarm with LLM agents is running. Wait for it, or stop it with ./run.sh down (FORCE=1 to override)." >&2
+    exit 2
+  fi
+}
+
 case "${1:-}" in
   up)
     "$0" down >/dev/null   # never leave an older swarm running behind a new pid file
@@ -46,6 +54,7 @@ case "${1:-}" in
     ;;
   reset) rm -f data/events.db data/egress.jsonl; echo "Events cleared." ;;
   smoke)
+    guard
     "$0" down >/dev/null
     rm -f data/events.db data/egress.jsonl
     GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 SWARM_AUTOCUT_SECS="${SWARM_AUTOCUT_SECS:-}" "$0" up >/dev/null
@@ -55,6 +64,7 @@ case "${1:-}" in
     exit $rc
     ;;
   localcheck)
+    guard
     "$0" down >/dev/null
     rm -f data/events.db data/egress.jsonl
     GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 "$0" up >/dev/null
@@ -64,6 +74,7 @@ case "${1:-}" in
     exit $rc
     ;;
   demo)
+    guard
     "$0" down >/dev/null
     rm -f data/events.db data/egress.jsonl
     GATEWAY_MODE=enforce "$0" up
