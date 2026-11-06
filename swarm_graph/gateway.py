@@ -233,7 +233,10 @@ async def observe_pre(request: Request):
         return JSONResponse({"allow": False, "reason": "this would send private company data outside: "
                              + ", ".join(sorted({h['field'] for h in decision.hits}))})
     cid = str(next(_call_ids))
-    PENDING[cid] = {**b, "decision": decision, "gw_ms": (time.perf_counter() - t0) * 1000}
+    now = time.time()
+    for k in [k for k, v in PENDING.items() if now - v["ts"] > 300]:   # a proxy that never reported back
+        PENDING.pop(k, None)
+    PENDING[cid] = {**b, "decision": decision, "gw_ms": (time.perf_counter() - t0) * 1000, "ts": now}
     return JSONResponse({"allow": True, "call_id": cid})
 
 
@@ -283,7 +286,7 @@ async def inbox(request: Request):
 async def start_context(request: Request):
     """An agent starts working on a message: the new context inherits the message's taint."""
     body = await request.json()
-    msg = MESSAGES.get(body["message_id"], {})
+    msg = MESSAGES.pop(body["message_id"], {})   # delivered and started: no longer needed
     labels = ENGINE.inherit(body["ctx"], body["agent"], msg.get("taint"))
     return JSONResponse({"ok": True, "labels": labels})
 

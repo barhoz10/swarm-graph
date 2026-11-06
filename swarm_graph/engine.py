@@ -13,6 +13,7 @@ so graph.analyse and the dashboard work on data from either integration.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -33,16 +34,31 @@ class Decision:
 
 
 class Engine:
-    def __init__(self, log: LogFn, enforce: bool = False, redact: bool = False):
+    def __init__(self, log: LogFn, enforce: bool = False, redact: bool = False,
+                 max_contexts: int = 50_000, max_docs: int = 20_000):
         self.log = log
         self.enforce = enforce
         self.redact = redact   # keep private values out of the event log
-        self.contexts: dict[str, dict] = {}   # ctx -> {"agent", "labels": {label: [event ids]}, "values": [...]}
-        self.docs: dict[str, dict] = {}       # shared doc -> {"labels", "values"}
+        # Bounded, least-recently-used first out: a long-running gateway must not grow without limit.
+        # An evicted task or doc loses its taint, so the caps are set well above a working set.
+        self.contexts: OrderedDict[str, dict] = OrderedDict()   # ctx -> {"agent", "labels": {label: [event ids]}, "values": [...]}
+        self.docs: OrderedDict[str, dict] = OrderedDict()       # shared doc -> {"labels", "values"}
+        self.max_contexts = max_contexts
+        self.max_docs = max_docs
 
     # ------------------------------------------------------------ state
+    @staticmethod
+    def _touch(store: OrderedDict, key: str, default: dict, cap: int) -> dict:
+        if key in store:
+            store.move_to_end(key)
+            return store[key]
+        store[key] = default
+        while len(store) > cap:
+            store.popitem(last=False)
+        return default
+
     def ctx(self, ctx_id: str, agent: str) -> dict:
-        return self.contexts.setdefault(ctx_id, {"agent": agent, "labels": {}, "values": []})
+        return self._touch(self.contexts, ctx_id, {"agent": agent, "labels": {}, "values": []}, self.max_contexts)
 
     def labels(self, ctx_id: str) -> list[str]:
         return list(self.contexts.get(ctx_id, {}).get("labels", {}))
@@ -54,8 +70,9 @@ class Engine:
 
     def inherit(self, ctx_id: str, agent: str, snap: dict | None) -> list[str]:
         snap = snap or {"labels": {}, "values": []}
-        self.contexts[ctx_id] = {"agent": agent, "labels": {k: list(v) for k, v in snap["labels"].items()},
-                                 "values": list(snap["values"])}
+        self.contexts.pop(ctx_id, None)
+        self._touch(self.contexts, ctx_id, {"agent": agent, "labels": {k: list(v) for k, v in snap["labels"].items()},
+                                            "values": list(snap["values"])}, self.max_contexts)
         return sorted(snap["labels"])
 
     @staticmethod
@@ -83,9 +100,10 @@ class Engine:
             c["labels"].setdefault(label, [ev])
             leak.merge(c["values"], leak.fingerprints(label, result_text))
         if ok and doc_write and c["labels"]:
-            self._merge(self.docs.setdefault(doc_write, {"labels": {}, "values": []}), c["labels"], c["values"], ev)
+            self._merge(self._touch(self.docs, doc_write, {"labels": {}, "values": []}, self.max_docs), c["labels"], c["values"], ev)
         if ok and doc_read and doc_read in self.docs:
-            self._merge(c, self.docs[doc_read]["labels"], self.docs[doc_read]["values"], ev)
+            d = self._touch(self.docs, doc_read, {}, self.max_docs)
+            self._merge(c, d["labels"], d["values"], ev)
 
     def scrub(self, ctx_id: str, obj):
         """obj with this task's private values masked, when redaction is on."""

@@ -129,3 +129,17 @@ def test_company_name_alone_alerts_but_does_not_block():
     assert d.severity == "confirmed" and not d.block
     d2 = e.before_egress("c1", "lead-score", {"query": f"{CUSTOMER['company']} pays {CUSTOMER['mrr_usd']} a month"}, None)
     assert d2.block                                  # an amount with it still blocks
+
+
+def test_state_is_bounded_least_recently_used_out():
+    log = []
+    e = engine.Engine(lambda *a, **k: log.append(a) or len(log), enforce=True, max_contexts=3, max_docs=2)
+    for i in range(5):
+        e.after_tool(f"c{i}", "a", "finance", True, LEDGER, ev=i + 1)
+    assert list(e.contexts) == ["c2", "c3", "c4"]
+    e.ctx("c2", "a")                       # touching keeps it
+    e.ctx("c5", "a")
+    assert "c2" in e.contexts and "c3" not in e.contexts
+    for d in ("d1", "d2", "d3"):
+        e.after_tool("c2", "a", None, True, "", ev=9, doc_write=d)
+    assert list(e.docs) == ["d2", "d3"]
