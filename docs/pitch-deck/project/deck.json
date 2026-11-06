@@ -1,18 +1,53 @@
 {
   "v": 4,
-  "createdOnFiles": {"v": 1, "at": "2026-11-06T05:40:00Z"},
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-06T05:40:00Z"
+  },
   "lists": "css",
   "title": "Swarm Graph pitch",
-  "order": ["cover", "problem", "miss", "notdlp", "what", "chain", "contain", "measured", "where", "market", "limits", "ask"],
+  "order": [
+    "cover",
+    "problem",
+    "risks",
+    "miss",
+    "notdlp",
+    "what",
+    "chain",
+    "contain",
+    "measured",
+    "where",
+    "market",
+    "limits",
+    "ask"
+  ],
   "sections": {
-    "s1": {"description": "Why agent networks leak in ways today’s tools don’t see", "start": "cover"},
-    "s2": {"description": "What Swarm Graph does, and the proof from the prototype", "start": "what"},
-    "s3": {"description": "Where it runs and how it stands against the market", "start": "where"},
-    "s4": {"description": "What is not proven yet, and the ask", "start": "limits"}
+    "s1": {
+      "description": "Why autonomous agents create risks no single tool sees",
+      "start": "cover"
+    },
+    "s2": {
+      "description": "How Swarm Graph rides on the stack, and the leak-chain proof",
+      "start": "notdlp"
+    },
+    "s3": {
+      "description": "Where it runs and how it stands against the market",
+      "start": "where"
+    },
+    "s4": {
+      "description": "What is not proven yet, and the ask",
+      "start": "limits"
+    }
   },
   "faces": {
-    "space-grotesk": {"family": "Space Grotesk", "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap"},
-    "inter": {"family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"}
+    "space-grotesk": {
+      "family": "Space Grotesk",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&display=swap"
+    },
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"
+    }
   },
   "designSystems": []
 }

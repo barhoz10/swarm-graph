@@ -1,0 +1,20 @@
+<section id="risks" data-transition="fade" style="background:#F4F2EC;color:#1B2733;font-family:Inter, Arial, sans-serif;padding:128px 128px 160px;display:flex;flex-direction:column;justify-content:space-between;gap:40px">
+<h2 style="font-family:'Space Grotesk', Arial, sans-serif;font-size:72px;font-weight:700;line-height:1.1">Three risks that cross agents</h2>
+<div style="display:flex;flex-direction:row;gap:32px">
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;background:#FFFFFF;border:2px solid #C9CFD4;border-radius:16px;padding:40px">
+<p style="font-size:24px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#D9481C">1 · Leak chain</p>
+<p style="font-size:32px;line-height:1.35">Payroll goes from HR to one agent, into a shared doc, and another agent emails it outside.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;background:#FFFFFF;border:2px solid #C9CFD4;border-radius:16px;padding:40px">
+<p style="font-size:24px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#D9481C">2 · Poisoning</p>
+<p style="font-size:32px;line-height:1.35">A hidden instruction in a customer email passes triage, refunds and payments, and ends in <b>approve_payment</b> to the attacker.</p>
+</div>
+<div style="flex:1;display:flex;flex-direction:column;gap:16px;background:#FFFFFF;border:2px solid #C9CFD4;border-radius:16px;padding:40px">
+<p style="font-size:24px;font-weight:600;letter-spacing:3px;text-transform:uppercase;color:#D9481C">3 · Collective risk</p>
+<p style="font-size:32px;line-height:1.35">Several agents each make a small, allowed change. Together they weaken the WAF.</p>
+</div>
+</div>
+<p style="font-size:36px;color:#4A5568">Every step looks normal. Only the whole path is dangerous.</p>
+<p style="position:absolute;left:128px;bottom:64px;width:1664px;font-size:24px;color:#6A7179">Cross-agent attacks are documented: second-order prompt injection in ServiceNow Now Assist (AppOmni); malicious skills in ClawHub.</p>
+<aside>Leak: private data flows out. Poisoning: untrusted content flows in and drives a high-impact action. Collective risk: no single agent breaks a rule, the sum does. One buyer for all three: the CISO. Leak chain is built and measured; poisoning and collective risk are the next demos on the same engine.</aside>
+</section>
