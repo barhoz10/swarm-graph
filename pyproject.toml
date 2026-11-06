@@ -1,0 +1,21 @@
+[project]
+name = "swarm-graph"
+version = "0.1.0"
+description = "Network security for agent swarms: cross-agent leak detection and surgical containment (prototype)"
+requires-python = ">=3.11"
+dependencies = ["httpx"]
+
+[project.optional-dependencies]
+gateway = ["mcp>=1.10,<2", "uvicorn", "starlette", "networkx"]
+graph = ["networkx"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["swarm_graph", "swarm_graph_cf"]
+
+[tool.setuptools.package-dir]
+swarm_graph = "swarm_graph"
+swarm_graph_cf = "integrations/contextforge/swarm_graph_cf"

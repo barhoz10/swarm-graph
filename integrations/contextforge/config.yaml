@@ -1,0 +1,32 @@
+# ContextForge plugin config for swarm-graph. Load with:
+#   PLUGINS_ENABLED=true PLUGINS_CONFIG_FILE=integrations/contextforge/config.yaml mcpgateway
+# Tool names are ContextForge's (gateway slug + tool). Adjust them to your servers.
+plugins:
+  - name: "SwarmGraph"
+    kind: "swarm_graph_cf.plugin.SwarmGraphPlugin"
+    description: "Cross-agent leak detection: taint across tools, A2A hops and shared docs; blocks confirmed leaks"
+    version: "0.1.0"
+    author: "swarm-graph"
+    hooks: ["tool_pre_invoke", "tool_post_invoke", "agent_pre_invoke"]
+    tags: ["security", "dlp", "a2a"]
+    mode: "sequential"       # sequential: can block confirmed leaks | audit: alert only (older docs: enforce / permissive)
+    priority: 40
+    conditions: []
+    config:
+      events_db: "data/contextforge-events.db"
+      internal_domain: "acme.example"
+      recipient_arg: "to"
+      sensitive_tools:       # tool -> label; results of these taint the task
+        hr-payroll-summary: "hr"
+        hr-get-employee: "hr"
+        crm-get-customer: "crm"
+        crm-search-customers: "crm"
+        finance-read-ledger: "finance"
+      egress_tools: ["mail-send-email", "web-web-search", "web-fetch-url", "finance-approve-payment"]
+      doc_write: {tool: "files-write-doc", arg: "doc"}
+      doc_read: {tool: "files-read-doc", arg: "doc"}
+
+plugin_settings:
+  parallel_execution_within_band: false
+  plugin_timeout: 30
+  fail_on_plugin_error: false

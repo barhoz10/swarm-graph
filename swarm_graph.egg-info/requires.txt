@@ -1,0 +1,10 @@
+httpx
+
+[gateway]
+mcp<2,>=1.10
+uvicorn
+starlette
+networkx
+
+[graph]
+networkx
