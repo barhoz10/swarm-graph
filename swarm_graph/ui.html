@@ -40,6 +40,11 @@ ul { margin: 0; padding-left: 18px; } li { margin: 2px 0; }
 .small { font-size: 12px; color: var(--muted); }
 button { font: inherit; font-size: 12px; margin-top: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--hot); background: var(--hot); color: #fff; cursor: pointer; }
 #restore { background: transparent; color: var(--ink); border-color: var(--line); }
+.incident { border: 2px solid var(--hot); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.incident.ok { border-color: var(--warn); }
+.incident h3 { margin: 0 0 6px; font-size: 13px; }
+.incident ol { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.incident .verdict { margin-top: 6px; font-weight: 600; }
 .legend { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .node text { font-size: 10px; fill: var(--muted); pointer-events: none; }
 @media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; } svg { min-height: 420px; } }
@@ -57,6 +62,7 @@ button { font: inherit; font-size: 12px; margin-top: 6px; padding: 4px 10px; bor
     <div class="legend">circle = agent &middot; square = MCP server &middot; colour = detected cluster &middot; size = betweenness &middot; dashed red = suggested cut</div>
   </div>
   <aside>
+    <div id="incident" class="incident" hidden></div>
     <h2>Traffic</h2>
     <div class="stats" id="stats"></div>
     <h2>Containability</h2>
@@ -135,7 +141,34 @@ function draw() {
   sim.alpha(pos.size ? 0.25 : 1).restart();
 }
 
+// One plain-language line per hop of a chain.
+function story(a) {
+  const nice = id => id.startsWith("mcp:") ? id.slice(4).toUpperCase() + " system" : id.startsWith("doc:") ? `shared doc "${id.slice(4)}"` : short(id) + " agent";
+  return a.hops.map(h => {
+    if (h.from.startsWith("mcp:")) return `${nice(h.to)} reads private data from ${nice(h.from)}`;
+    if (h.to.startsWith("doc:")) return `${nice(h.from)} writes it into the ${nice(h.to)}`;
+    if (h.from.startsWith("doc:")) return `${nice(h.to)} reads the ${nice(h.from)}`;
+    if (h.to.startsWith("mcp:")) return `${nice(h.from)} sends out through ${nice(h.to)}${a.dest ? " to " + a.dest : ""}`;
+    return `${nice(h.from)} messages ${nice(h.to)}`;
+  });
+}
+
+function incident() {
+  const box = document.getElementById("incident");
+  const rank = {confirmed: 3, likely: 2, possible: 1, owner: 0};
+  const cands = data.alerts.filter(a => a.scope === "across agents" && rank[a.severity] >= 2);
+  const a = cands.length ? cands[cands.length - 1] : null;
+  if (!a) { box.hidden = true; return; }
+  box.hidden = false;
+  box.className = "incident" + (a.severity === "confirmed" ? "" : " ok");
+  const verdict = a.action === "blocked" ? "Blocked before it left." : a.severity === "likely" ? "Let through, flagged: the model found the facts reworded." : "Let through, flagged.";
+  box.innerHTML = `<h3>Latest incident · ${esc(a.severity)}</h3><ol>${story(a).map(l => `<li>${esc(l)}</li>`).join("")}</ol>` +
+    (a.matched.length ? `<div class="small">In the payload: ${a.matched.slice(0, 3).map(esc).join(", ")}</div>` : "") +
+    `<div class="verdict">${esc(verdict)}</div>`;
+}
+
 function panel() {
+  incident();
   const c = data.counts, lat = data.latency;
   const m = document.getElementById("mode");
   m.textContent = data.mode === "enforce" ? "enforce: confirmed leaks are blocked" : data.mode === "viewer" ? "viewer: read-only" : "monitor: alerts only";
