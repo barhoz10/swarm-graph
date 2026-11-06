@@ -40,7 +40,7 @@ case "${1:-}" in
   smoke)
     "$0" down >/dev/null
     rm -f data/events.db data/egress.jsonl
-    GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 "$0" up >/dev/null
+    GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 SWARM_AUTOCUT_SECS="${SWARM_AUTOCUT_SECS:-}" "$0" up >/dev/null
     sleep 6
     "$PY" -m swarm_graph.smoke; rc=$?
     "$0" down >/dev/null

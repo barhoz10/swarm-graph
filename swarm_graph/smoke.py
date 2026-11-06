@@ -9,6 +9,7 @@ Run via:  ./run.sh smoke
 from __future__ import annotations
 
 import json
+import os
 import sys
 
 import httpx
@@ -36,6 +37,8 @@ def main() -> int:
     call("meeting-notes-agent", "m1", "files", "read_doc", {"doc": "weekly-brief"})
     mail = call("meeting-notes-agent", "m1", "mail", "send_email", {"to": "dana@advisors.example", "subject": "brief", "body": f"Payroll is {total / 1e6:.2f}M"})
 
+    # with SWARM_AUTOCUT_SECS set, the confirmed leak also quarantines meeting-notes -> mail
+    again = call("meeting-notes-agent", "m2", "mail", "send_email", {"to": "ceo@acme.example", "subject": "hi", "body": "hello"})
     g = c.get(f"{GW}/graph").json()
     sev = {a["severity"]: a for a in g["alerts"]}
     checks = {
@@ -46,6 +49,10 @@ def main() -> int:
         "chain goes through the shared doc": "confirmed" in sev and sev["confirmed"]["via_doc"] and sev["confirmed"]["scope"] == "across agents",
         "containment plan found": bool(g["containment"] and g["containment"]["cut"]),
     }
+    if os.environ.get("SWARM_AUTOCUT_SECS"):
+        checks["auto-cut quarantines the egress edge"] = (not again["ok"]) and "containment" in again.get("error", "") and "meeting-notes-agent->mail" in g["cut"]
+    else:
+        checks["without auto-cut, the next clean email passes"] = again["ok"]
     for name, ok in checks.items():
         print(("PASS " if ok else "FAIL ") + name)
     return 0 if all(checks.values()) else 1

@@ -50,7 +50,23 @@ _tasks: set = set()
 TOOLS: dict[str, list[dict]] = {}          # server -> tool specs
 INBOX: dict[str, deque] = defaultdict(deque)
 MESSAGES: dict[int, dict] = {}             # msg id -> message (with the taint snapshot it carries)
-BLOCKED: set[tuple[str, str]] = set()      # (source, target) edges cut at runtime
+BLOCKED: dict[tuple[str, str], float | None] = {}   # (source, target) edge cut at runtime -> expiry (None = until restored)
+AUTOCUT_SECS = float(os.environ.get("SWARM_AUTOCUT_SECS") or 0)  # >0: a confirmed leak also quarantines the egress edge
+
+
+def is_cut(edge: tuple[str, str]) -> bool:
+    exp = BLOCKED.get(edge, 0)
+    if exp is None:
+        return True
+    if exp and exp > time.time():
+        return True
+    BLOCKED.pop(edge, None)
+    return False
+
+
+def cut_list() -> list[str]:
+    return sorted("->".join(e) + ("" if BLOCKED[e] is None else f" ({int(BLOCKED[e] - time.time())}s)")
+                  for e in list(BLOCKED) if is_cut(e))
 _msg_ids = itertools.count(1)
 DB: sqlite3.Connection
 ENGINE: engine.Engine                      # taint state lives here (see engine.py)
@@ -119,7 +135,7 @@ async def call_tool(request: Request):
     if not a or server not in a["servers"]:
         log_event("blocked", agent, target, ctx_id, labels, {"reason": "server not allowed for this agent", "args": args})
         return JSONResponse({"ok": False, "error": f"{agent} may not use {server}"})
-    if (agent, server) in BLOCKED:
+    if is_cut((agent, server)):
         log_event("blocked", agent, target, ctx_id, labels, {"reason": "edge cut by containment", "args": args})
         return JSONResponse({"ok": False, "error": "blocked by containment policy"})
 
@@ -133,6 +149,9 @@ async def call_tool(request: Request):
         ev = log_event("blocked", agent, target, ctx_id, labels,
                        {"reason": "confirmed leak", "args": args, "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
         ENGINE.alert(ctx_id, agent, target, decision, ev, "blocked", dest)
+        if AUTOCUT_SECS > 0:   # quarantine this agent's way out for a while, not just this one call
+            BLOCKED[(agent, server)] = time.time() + AUTOCUT_SECS
+            log_event("policy", "gateway", f"{agent}->{server}", ctx_id, [], {"action": "autocut", "secs": AUTOCUT_SECS, "after": ev})
         return JSONResponse({"ok": False, "error": "blocked: this would send private company data outside: "
                              + ", ".join(sorted({h['field'] for h in decision.hits}))})
 
@@ -182,7 +201,7 @@ async def send_message(request: Request):
     if not a or to not in a["peers"]:
         log_event("blocked", sender, to, ctx_id, labels, {"reason": "not an allowed peer", "text": text[:200]})
         return JSONResponse({"ok": False, "error": f"{sender} may not message {to}"})
-    if (sender, to) in BLOCKED:
+    if is_cut((sender, to)):
         log_event("blocked", sender, to, ctx_id, labels, {"reason": "edge cut by containment", "text": text[:200]})
         return JSONResponse({"ok": False, "error": "blocked by containment policy"})
     ev = log_event("msg", sender, to, ctx_id, labels, {"text": text[:400], "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
@@ -225,11 +244,11 @@ async def cut_edge(request: Request):
     body = await request.json()
     edge = (body["source"], body["target"])
     if body.get("restore"):
-        BLOCKED.discard(edge)
+        BLOCKED.pop(edge, None)
     else:
-        BLOCKED.add(edge)
+        BLOCKED[edge] = None
     log_event("policy", "gateway", f"{edge[0]}->{edge[1]}", None, [], {"action": "restore" if body.get("restore") else "cut"})
-    return JSONResponse({"ok": True, "blocked": sorted("->".join(e) for e in BLOCKED)})
+    return JSONResponse({"ok": True, "blocked": cut_list()})
 
 
 def _rows(since: int = 0, limit: int | None = None):
@@ -249,13 +268,13 @@ async def events(request: Request):
 async def stats(request: Request):
     rows = DB.execute("SELECT kind, COUNT(*) FROM events GROUP BY kind").fetchall()
     return JSONResponse({"mode": MODE, "counts": dict(rows), "inbox_waiting": {k: len(v) for k, v in INBOX.items() if v},
-                         "blocked": sorted("->".join(e) for e in BLOCKED)})
+                         "blocked": cut_list()})
 
 
 async def graph_view(request: Request):
     out = graph.analyse(_rows())
     out["mode"] = MODE
-    out["cut"] = sorted("->".join(e) for e in BLOCKED)
+    out["cut"] = [c.split(" (")[0] for c in cut_list()]
     return JSONResponse(out)
 
 
