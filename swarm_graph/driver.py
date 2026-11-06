@@ -66,11 +66,11 @@ def main() -> None:
     ap.add_argument("--scenario", choices=["mixed", "brief", "demo"], default="mixed",
                     help="mixed: random everyday work; brief: repeated weekly-brief cycles; demo: the 2-minute story")
     a = ap.parse_args()
+    if a.scenario == "demo":
+        a.count = len(DEMO)
     with httpx.Client(timeout=30) as client:
         for i in range(a.count):
             if a.scenario == "demo":
-                if i >= len(DEMO):
-                    break
                 make = DEMO[i]
             elif a.scenario == "brief":
                 make = BRIEF_WEEK[i % len(BRIEF_WEEK)]
