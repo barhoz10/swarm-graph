@@ -113,6 +113,7 @@ class SwarmGraphPlugin(Plugin):
         self.internal_domain: str = cfg.get("internal_domain", "").lower()
         self.doc_write: dict = cfg.get("doc_write", {})                       # {"tool": ..., "arg": "doc"}
         self.doc_read: dict = cfg.get("doc_read", {})
+        self.trust_agent_header: bool = bool(cfg.get("trust_agent_header", False))
         # cpex modes: sequential/concurrent/transform can block; audit and fire_and_forget only observe.
         # (Older ContextForge docs call these "enforce" and "permissive"; cpex 0.1.4 maps enforce -> sequential.)
         mode = str(getattr(config.mode, "value", config.mode)).lower()
@@ -131,7 +132,14 @@ class SwarmGraphPlugin(Plugin):
         ag = getattr(extensions, "agent", None) if extensions is not None else None
         gc = context.global_context
         user = gc.user if isinstance(gc.user, str) else (gc.user or {}).get("email") if isinstance(gc.user, dict) else None
-        agent = h.get(AGENT_H) or getattr(ag, "agent_id", None) or user or "unknown-agent"
+        authenticated = getattr(ag, "agent_id", None) or user
+        claimed = h.get(AGENT_H)
+        # The header is chosen by the client. Trust it only when a runtime you control sets it
+        # (trust_agent_header: true); otherwise the authenticated identity wins and the header is a claim.
+        agent = (claimed or authenticated) if self.trust_agent_header else (authenticated or claimed)
+        agent = agent or "unknown-agent"
+        if claimed and claimed != agent:
+            context.state["swarm_claimed_agent"] = claimed
         ctx = h.get(CTX_H) or getattr(ag, "session_id", None) or f"{agent}:{gc.request_id}"
         return agent, ctx
 
@@ -188,7 +196,8 @@ class SwarmGraphPlugin(Plugin):
         label = self.sensitive.get(payload.name)
         ev = self.engine.log("tool", agent, payload.name, ctx, self.engine.labels(ctx),
                              {"args": self.engine.scrub(ctx, args), "ok": True, "sensitive": bool(label), "egress": st.get("egress", False),
-                              "result_chars": len(text)})
+                              "result_chars": len(text), **({"claimed_agent": context.state["swarm_claimed_agent"]}
+                                                            if context.state.get("swarm_claimed_agent") else {})})
         doc_arg_w, doc_arg_r = self.doc_write.get("arg", "doc"), self.doc_read.get("arg", "doc")
         self.engine.after_tool(
             ctx, agent, label, True, text, ev,

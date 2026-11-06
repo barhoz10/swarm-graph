@@ -182,6 +182,7 @@ async def call_tool(request: Request):
     args = body.get("args") or {}
     a = co.AGENT_BY_NAME.get(agent)
     target = f"{server}.{tool}"
+    ENGINE.ctx(ctx_id, agent)            # register the task with its agent first: redaction needs the agent's floor
     labels = ENGINE.labels(ctx_id)
     if not a or server not in a["servers"]:
         log_event("blocked", agent, target, ctx_id, labels, {"reason": "server not allowed for this agent", "args": ENGINE.scrub(ctx_id, args)})
@@ -277,6 +278,7 @@ async def observe_pre(request: Request):
     b = await request.json()
     agent, ctx_id, server, tool, args = b["agent"], b["ctx"], b["server"], b["tool"], b.get("args") or {}
     target = f"{server}.{tool}"
+    ENGINE.ctx(ctx_id, agent)
     if is_cut((agent, server)):
         log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "edge cut by containment", "args": ENGINE.scrub(ctx_id, args), "via": "local-proxy"})
         return JSONResponse({"allow": False, "reason": "blocked by containment policy"})

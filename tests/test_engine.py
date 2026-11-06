@@ -247,3 +247,11 @@ def test_values_read_from_a_store_reach_the_agent_floor():
                  args={"doc": "brief", "content": "revenue 1,840,000"})
     e.after_tool("r", "notes", None, True, "revenue 1,840,000", ev=3, doc_read="brief", server="files", args={"doc": "brief"})
     assert e.before_egress("made-up", "notes", {"body": "revenue 1,840,000"}, None).block
+
+
+def test_redaction_also_masks_values_held_through_the_agent_floor():
+    e, _ = make(enforce=True)
+    e.redact = True
+    e.after_tool("t1", "a", "finance", True, LEDGER, ev=1)
+    e.ctx("made-up", "a")
+    assert "1,840,000" not in str(e.scrub("made-up", {"body": "revenue 1,840,000"}))

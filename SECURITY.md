@@ -35,6 +35,14 @@ Private data that a task read from a sensitive tool, then sent out (web, outside
 
 - **Recipient bypass.** A mail call counted as internal when the `to` string *ended* with the company domain, so `"x@evil.com, ceo@acme.example"` went out unchecked. Now every address in to, cc and bcc is parsed, and a call is internal only if all of them are. The owner rule needs a single outside recipient. Fixed in the gateway, the local proxy and both plugins; smoke tests it.
 - **Laundering through a tool that isn't a document.** Only shared docs carried taint, so a value written into a CRM field and read back by another agent arrived as "possible". Now any non-egress call whose arguments hold the task's private values attaches exactly those values to that server, and later readers inherit them. Server-level, so coarse; but only the written values travel, so a block still needs those exact values to go out. Smoke tests it.
+- **Full review (2026-11-06, later):**
+    - A made-up task id dropped taint. There is now a per-agent floor of recently held values (`SWARM_AGENT_TAINT_SECS`), and reusing a task id merges taint.
+    - Plain numbers within 3% gave false blocks ("T-1210" against MRR 1200), and the reversed view did too. Plain digits now match exactly; the tolerance applies only to rounded forms.
+    - Units glued to numbers were missed ("1840000usd").
+    - The minimum cut skipped a server that is both a source and an exit.
+    - The paraphrase reviewer was prompt-injectable. Steering text is now caught by a rule, and the payload is delimited.
+    - The ContextForge `x-swarm-agent` header overrode the authenticated user. It is now trusted only with `trust_agent_header`.
+    - Latency was understated: a new MCP session on every call, and `gw_ms` left it out. Sessions are pooled, and `./run.sh bench` measures end to end.
 - **Redaction gaps.** Blocked-event paths (edge cut, server not allowed, peer not allowed) and the paraphrase model's explanation logged raw values. Found with a redacted LLM run; all are scrubbed now, and smoke checks it.
 
 ## What the prototype itself exposes

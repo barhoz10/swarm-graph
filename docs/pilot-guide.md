@@ -31,7 +31,7 @@ Then classify your tools. `python -m swarm_graph.classify` suggests which tools 
 ## What success looks like (agreed before we start)
 
 1. At least one real multi-hop chain found that your current tools didn't flag. Or a clear answer that you have none, which is also worth knowing.
-2. No latency your agents notice: target p95 under 5 ms added per call. The prototype measures under 1.5 ms.
+2. No latency your agents notice: target p95 under 5 ms added per call. The prototype adds 0.85 ms at p95 end to end (`./run.sh bench`).
 3. Containment you would actually use: a suggested cut that stops the chain at a fraction of the cost of turning agents off.
 
 An example report from a simulated run is in [pilot-report-example.md](pilot-report-example.md).

@@ -170,7 +170,12 @@ class Engine:
         """obj with this task's private values masked, when redaction is on."""
         if not self.redact:
             return obj
-        return leak.redact(obj, self.contexts.get(ctx_id, {}).get("values", []))
+        c = self.contexts.get(ctx_id, {})
+        values = list(c.get("values", []))
+        floor = self._floor(c.get("agent", "")) if c else None
+        if floor:   # the agent's recent values too: a made-up task id holds none of its own
+            leak.merge(values, floor["values"])
+        return leak.redact(obj, values)
 
     def alert(self, ctx_id: str, agent: str, target: str, decision: Decision, ev: int, action: str, dest: str) -> int:
         c = self.ctx(ctx_id, agent)

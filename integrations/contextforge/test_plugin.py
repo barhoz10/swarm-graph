@@ -77,6 +77,15 @@ async def main() -> int:
         "confirmed alert is recorded as blocked": "confirmed" in sev and sev["confirmed"]["action"] == "blocked",
         "confirmed path has 5 events: read, A2A hop, write, read, egress": len(sev.get("confirmed", {}).get("path_events", [])) == 5,
     }
+    # identity: with trust_agent_header off, a header can't impersonate another agent
+    from cpex.framework import PluginConfig, PluginContext
+    from swarm_graph_cf.plugin import SwarmGraphPlugin
+    pc = dict(cfg["plugins"][0]); pc["config"] = {**pc["config"], "trust_agent_header": False, "events_db": str(tmp / "e2.db")}
+    plug = SwarmGraphPlugin(PluginConfig(**pc))
+    ctxp = PluginContext(global_context=GlobalContext(request_id="id-1", user="alice@acme.example"))
+    who, _ = plug._who(HttpHeaderPayload({"x-swarm-agent": "payroll-check-agent"}), ctxp)
+    checks["untrusted header does not override the authenticated user"] = who == "alice@acme.example" and \
+        ctxp.state.get("swarm_claimed_agent") == "payroll-check-agent"
     for name, ok in checks.items():
         print(("PASS " if ok else "FAIL ") + name)
     if not mail.continue_processing:

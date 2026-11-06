@@ -16,6 +16,9 @@ plugins:
     config:
       events_db: "data/contextforge-events.db"
       redact: true             # private values masked as [label.field] in the event log
+      # x-swarm-agent is set by the client. true only when an agent runtime you control sets it (as in
+      # these tests, where one admin token serves every agent); false = the authenticated identity wins.
+      trust_agent_header: true
       internal_domain: "acme.example"
       recipient_arg: "to"
       sensitive_tools:       # tool -> label; results of these taint the task
