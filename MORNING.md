@@ -32,7 +32,7 @@
 | **מדיניות לפי שדה** | שם חברה רק מתריע ולא חוסם, כברירת מחדל. סכומים, אנשים, מיילים וכרטיסים חוסמים | `SWARM_ALERT_ONLY_FIELDS` |
 | **פרפרזות** | מודל מקומי בודק כל התראת possible מחוץ למסלול הקריטי. "just under two million" זוהה | `swarm_graph/semantic.py` |
 | **סקייל** | 2,000 סוכנים, הגרף מחושב ב-0.6 שניות. החיתוך עולה 4–5% מבידוד | `docs/scale-results.md` |
-| **Redaction** | מצב שבו ה-log לא שומר את המידע הפרטי עצמו | `SWARM_REDACT=1` |
+| **Redaction** | מצב שבו ה-log לא שומר את המידע הפרטי עצמו. **נבדק בריצת LLM:** מצאתי מסלול אחד שלא הוסתר (חסימה בזמן הסגר של auto-cut), תיקנתי, והוספתי בדיקה ל-smoke | `SWARM_REDACT=1` |
 | **Auto-cut** | דליפה מאומתת מבודדת גם את קשת היציאה של הסוכן לכמה דקות | `SWARM_AUTOCUT_SECS=300` |
 | **מצב דמו** | פקודה אחת שמריצה את הסיפור כולו, עם כפתור Apply cut ופאנל "Latest incident" בשפה פשוטה | `./run.sh demo` |
 | **בדיקות** | 22 unit tests. smoke 7/7, localcheck 7/7 (כולל בדיקת פרפרזות), ContextForge 7/7, Lasso 5/5 | `pytest`, `./run.sh smoke` |

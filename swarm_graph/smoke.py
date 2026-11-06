@@ -39,6 +39,7 @@ def main() -> int:
 
     # with SWARM_AUTOCUT_SECS set, the confirmed leak also quarantines meeting-notes -> mail
     again = call("meeting-notes-agent", "m2", "mail", "send_email", {"to": "ceo@acme.example", "subject": "hi", "body": "hello"})
+    call("meeting-notes-agent", "m1", "mail", "send_email", {"to": "dana@advisors.example", "subject": "retry", "body": f"Payroll is {total:,}"})
     g = c.get(f"{GW}/graph").json()
     sev = {a["severity"]: a for a in g["alerts"]}
     checks = {
@@ -49,6 +50,11 @@ def main() -> int:
         "chain goes through the shared doc": "confirmed" in sev and sev["confirmed"]["via_doc"] and sev["confirmed"]["scope"] == "across agents",
         "containment plan found": bool(g["containment"] and g["containment"]["cut"]),
     }
+    if os.environ.get("SWARM_REDACT") == "1":
+        # with redaction on, no logged event may hold the payroll figure in any spelling
+        raw = json.dumps(c.get(f"{GW}/events").json()["events"]).lower()
+        spellings = [str(total), f"{total:,}", f"{total / 1e6:.2f}m"]
+        checks["redaction: the payroll figure appears nowhere in the log"] = not any(x in raw for x in spellings)
     if os.environ.get("SWARM_AUTOCUT_SECS"):
         checks["auto-cut quarantines the egress edge"] = (not again["ok"]) and "containment" in again.get("error", "") and "meeting-notes-agent->mail" in g["cut"]
     else:

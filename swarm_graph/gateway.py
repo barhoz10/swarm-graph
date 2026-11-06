@@ -133,10 +133,10 @@ async def call_tool(request: Request):
     target = f"{server}.{tool}"
     labels = ENGINE.labels(ctx_id)
     if not a or server not in a["servers"]:
-        log_event("blocked", agent, target, ctx_id, labels, {"reason": "server not allowed for this agent", "args": args})
+        log_event("blocked", agent, target, ctx_id, labels, {"reason": "server not allowed for this agent", "args": ENGINE.scrub(ctx_id, args)})
         return JSONResponse({"ok": False, "error": f"{agent} may not use {server}"})
     if is_cut((agent, server)):
-        log_event("blocked", agent, target, ctx_id, labels, {"reason": "edge cut by containment", "args": args})
+        log_event("blocked", agent, target, ctx_id, labels, {"reason": "edge cut by containment", "args": ENGINE.scrub(ctx_id, args)})
         return JSONResponse({"ok": False, "error": "blocked by containment policy"})
 
     egress = is_egress(server, tool, args)
@@ -199,10 +199,10 @@ async def send_message(request: Request):
     ENGINE.ctx(ctx_id, sender)
     labels = ENGINE.labels(ctx_id)
     if not a or to not in a["peers"]:
-        log_event("blocked", sender, to, ctx_id, labels, {"reason": "not an allowed peer", "text": text[:200]})
+        log_event("blocked", sender, to, ctx_id, labels, {"reason": "not an allowed peer", "text": ENGINE.scrub(ctx_id, text[:200])})
         return JSONResponse({"ok": False, "error": f"{sender} may not message {to}"})
     if is_cut((sender, to)):
-        log_event("blocked", sender, to, ctx_id, labels, {"reason": "edge cut by containment", "text": text[:200]})
+        log_event("blocked", sender, to, ctx_id, labels, {"reason": "edge cut by containment", "text": ENGINE.scrub(ctx_id, text[:200])})
         return JSONResponse({"ok": False, "error": "blocked by containment policy"})
     ev = log_event("msg", sender, to, ctx_id, labels, {"text": ENGINE.scrub(ctx_id, text[:400]), "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
     mid = next(_msg_ids)
