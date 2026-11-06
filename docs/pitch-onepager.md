@@ -14,6 +14,10 @@ A security layer for agent networks. It sits where agents call tools and each ot
 2. **Grades every way out.** It checks whether the actual private values are in the payload, including rewritten forms ("$1.84M") and, through a local model off the hot path, paraphrases. Results: confirmed leak (blocked inline), data sent to its own owner, or possible exposure.
 3. **Contains surgically.** A live graph of agents and tools finds the smallest set of edges that breaks every risky chain, and compares its cost with shutting agents down.
 
+## Not another DLP
+
+DLP asks "is there private data in this message?", one call at a time, and blocks the message. We ask "which chain of agents carried it here?", across agents, A2A hops and shared documents, and cut that path while the agents keep running. The value check inside is DLP-like. We would rather take classification from the DLP a customer already runs, and add the chain, the graph and the containment on top. Buyer: the platform and SOC teams that own agent incidents, not the DLP budget.
+
 ## Proof so far (prototype, fake data)
 
 | What | Result |

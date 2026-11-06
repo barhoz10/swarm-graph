@@ -3,7 +3,7 @@
   "createdOnFiles": {"v": 1, "at": "2026-11-06T05:40:00Z"},
   "lists": "css",
   "title": "Swarm Graph pitch",
-  "order": ["cover", "problem", "miss", "what", "chain", "contain", "measured", "where", "market", "limits", "ask"],
+  "order": ["cover", "problem", "miss", "notdlp", "what", "chain", "contain", "measured", "where", "market", "limits", "ask"],
   "sections": {
     "s1": {"description": "Why agent networks leak in ways today’s tools don’t see", "start": "cover"},
     "s2": {"description": "What Swarm Graph does, and the proof from the prototype", "start": "what"},
