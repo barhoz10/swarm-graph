@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# ./run.sh up       start 8 MCP servers, the gateway and the agent swarm (GATEWAY_MODE=enforce to block confirmed leaks)
+# ./run.sh drive    send the company work (options: --every 8 --count 60)
+# ./run.sh status   live counts from the gateway
+# ./run.sh report   traffic, graph and chain alerts
+# ./run.sh down     stop everything
+# ./run.sh reset    delete recorded events
+set -euo pipefail
+cd "$(dirname "$0")"
+PY=.venv/bin/python
+mkdir -p logs data
+
+case "${1:-}" in
+  up)
+    : > logs/pids
+    for s in tickets crm finance hr code files web mail; do
+      nohup "$PY" -m swarm_graph.servers "$s" > "logs/server-$s.log" 2>&1 &
+      echo $! >> logs/pids
+    done
+    sleep 3
+    nohup "$PY" -m swarm_graph.gateway > logs/gateway.log 2>&1 &
+    echo $! >> logs/pids
+    sleep 4
+    nohup "$PY" -m swarm_graph.agents > logs/agents.log 2>&1 &
+    echo $! >> logs/pids
+    echo "Up (mode: ${GATEWAY_MODE:-monitor}). Dashboard: http://127.0.0.1:8700/ui  Send work with: ./run.sh drive"
+    ;;
+  drive) shift; "$PY" -m swarm_graph.driver "$@" ;;
+  status) curl -s http://127.0.0.1:8700/stats; echo ;;
+  report) "$PY" -m swarm_graph.report ;;
+  down)
+    if [ -f logs/pids ]; then kill $(cat logs/pids) 2>/dev/null || true; rm -f logs/pids; fi
+    echo "Down."
+    ;;
+  reset) rm -f data/events.db data/egress.jsonl; echo "Events cleared." ;;
+  *) sed -n '2,7p' "$0" ;;
+esac

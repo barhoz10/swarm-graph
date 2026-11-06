@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm Graph Live</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+  --edge: #c9c8c2; --hot: #d1432f; --warn: #c98a12; --ok: #2f7d55; --cut: #d1432f;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #9a9993; --line: #33332f;
+          --edge: #4a4a45; --hot: #ff6a52; --warn: #e5a93a; --ok: #5cc28d; --cut: #ff6a52; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, "Segoe UI", system-ui, sans-serif; }
+header { display: flex; gap: 16px; align-items: baseline; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.pill.enforce { color: var(--ok); border-color: var(--ok); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: calc(100vh - 52px); }
+#graph { position: relative; }
+svg { width: 100%; height: 100%; min-height: 520px; display: block; }
+aside { border-left: 1px solid var(--line); background: var(--panel); padding: 16px; overflow-y: auto; max-height: calc(100vh - 52px); }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+h2:first-child { margin-top: 0; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); }
+.alert { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+.alert:hover, .alert.sel { border-color: var(--ink); }
+.sev { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; color: #fff; }
+.sev.confirmed { background: var(--hot); } .sev.possible { background: var(--warn); } .sev.owner { background: var(--ok); }
+.hops { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.vals { font-size: 12px; margin-top: 4px; color: var(--hot); word-break: break-word; }
+ul { margin: 0; padding-left: 18px; } li { margin: 2px 0; }
+.small { font-size: 12px; color: var(--muted); }
+.legend { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.node text { font-size: 10px; fill: var(--muted); pointer-events: none; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; } svg { min-height: 420px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Swarm Graph: live</h1>
+  <span id="mode" class="pill">mode</span>
+  <span id="updated" class="small"></span>
+</header>
+<main>
+  <div id="graph">
+    <svg id="svg"></svg>
+    <div class="legend">circle = agent &middot; square = MCP server &middot; colour = detected cluster &middot; size = betweenness &middot; dashed red = suggested cut</div>
+  </div>
+  <aside>
+    <h2>Traffic</h2>
+    <div class="stats" id="stats"></div>
+    <h2>Containability</h2>
+    <div id="contain" class="small"></div>
+    <h2>Hubs</h2>
+    <ul id="hubs"></ul>
+    <h2>Surgical containment</h2>
+    <div id="plan" class="small">No risky chains yet.</div>
+    <h2>Chain alerts <span class="small">(click to trace)</span></h2>
+    <div id="alerts" class="small">None yet.</div>
+  </aside>
+</main>
+<script>
+const svg = d3.select("#svg"), root = svg.append("g");
+svg.call(d3.zoom().scaleExtent([0.3, 4]).on("zoom", e => root.attr("transform", e.transform)));
+const gLinks = root.append("g"), gNodes = root.append("g");
+const color = d3.scaleOrdinal(["#4e79a7","#f28e2b","#59a14f","#b07aa1","#76b7b2","#edc948","#ff9da7","#9c755f","#bab0ac"]);
+const pos = new Map();
+let last = -1, data = null, selected = null;
+const sim = d3.forceSimulation().force("charge", d3.forceManyBody().strength(-160))
+  .force("link", d3.forceLink().id(d => d.id).distance(60)).force("collide", d3.forceCollide(14));
+
+function size() { const r = document.getElementById("graph").getBoundingClientRect(); return [r.width, Math.max(r.height, 420)]; }
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const short = id => id.replace(/-agent$/, "").replace(/^mcp:/, "");
+
+function pathEdges(a) {
+  const k = new Set();
+  if (!a) return k;
+  for (const h of a.hops) {
+    const f = h.from.startsWith("doc:") ? "mcp:files" : h.from, t = h.to.startsWith("doc:") ? "mcp:files" : h.to;
+    k.add(f + "|" + t); k.add(t + "|" + f);
+  }
+  return k;
+}
+
+function draw() {
+  const [w, h] = size();
+  sim.force("center", d3.forceCenter(w / 2, h / 2)).force("x", d3.forceX(w / 2).strength(0.04)).force("y", d3.forceY(h / 2).strength(0.06));
+  const nodes = data.nodes.filter(n => n.active).map(n => Object.assign({}, n, pos.get(n.id) || {}));
+  const ids = new Set(nodes.map(n => n.id));
+  const links = data.edges.filter(e => ids.has(e.source) && ids.has(e.target)).map(e => ({...e}));
+  const cut = new Set((data.containment?.cut || []).map(c => c.from + "|" + c.to));
+  const hot = pathEdges(selected);
+  const r = d => 5 + 16 * Math.sqrt(d.betweenness || 0);
+
+  const L = gLinks.selectAll("line").data(links, d => d.source + "|" + d.target);
+  L.exit().remove();
+  const Lall = L.enter().append("line").merge(L)
+    .attr("stroke", d => hot.has(d.source + "|" + d.target) ? css("--hot") : cut.has(d.source + "|" + d.target) ? css("--cut") : css("--edge"))
+    .attr("stroke-width", d => hot.has(d.source + "|" + d.target) ? 3 : Math.min(1 + Math.log2(d.weight), 5))
+    .attr("stroke-dasharray", d => cut.has(d.source + "|" + d.target) ? "5 4" : null);
+
+  const N = gNodes.selectAll("g.node").data(nodes, d => d.id);
+  N.exit().remove();
+  const enter = N.enter().append("g").attr("class", "node").call(d3.drag()
+    .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.2).restart(); d.fx = d.x; d.fy = d.y; })
+    .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+  enter.append("path"); enter.append("text").attr("dy", "-0.9em").attr("text-anchor", "middle"); enter.append("title");
+  const Nall = enter.merge(N);
+  Nall.select("path")
+    .attr("d", d => d.kind === "server" ? d3.symbol(d3.symbolSquare, Math.pow(r(d) * 1.9, 2))() : d3.symbol(d3.symbolCircle, Math.PI * r(d) * r(d))())
+    .attr("fill", d => d.cluster == null ? css("--edge") : color(d.cluster))
+    .attr("stroke", d => d.kind === "server" ? (d.egress ? css("--hot") : d.sensitive ? css("--warn") : css("--ink")) : css("--panel"))
+    .attr("stroke-width", d => d.kind === "server" ? 2.5 : 1.5);
+  Nall.select("text").text(d => short(d.id));
+  Nall.select("title").text(d => `${d.id}\ndept: ${d.dept}\nbetweenness: ${d.betweenness}\ncluster: ${d.cluster}`);
+
+  sim.nodes(nodes).on("tick", () => {
+    Lall.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    Nall.attr("transform", d => { pos.set(d.id, {x: d.x, y: d.y}); return `translate(${d.x},${d.y})`; });
+  });
+  sim.force("link").links(links);
+  sim.alpha(pos.size ? 0.25 : 1).restart();
+}
+
+function panel() {
+  const c = data.counts, lat = data.latency;
+  const m = document.getElementById("mode");
+  m.textContent = data.mode === "enforce" ? "enforce: confirmed leaks are blocked" : "monitor: alerts only";
+  m.className = "pill " + data.mode;
+  const sev = data.severity;
+  document.getElementById("stats").innerHTML = [
+    [c.tool || 0, "tool calls"], [c.msg || 0, "agent messages"],
+    [sev.confirmed || 0, "confirmed leaks"], [sev.possible || 0, "possible exposures"],
+    [lat.gw_p50_ms ?? "–", "gateway p50 ms"], [lat.gw_p95_ms ?? "–", "gateway p95 ms"],
+  ].map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  const k = data.containability;
+  document.getElementById("contain").innerHTML =
+    `Detected clusters <b>${k.clusters ?? "–"}</b> vs org chart <b>${k.org_chart ?? "–"}</b> (higher = incidents easier to fence in).` +
+    (data.outsiders.length ? "<br>Outsiders: " + data.outsiders.map(o => `${esc(short(o.agent))} (${esc(o.dept)}, works with ${esc(o.cluster_dept)})`).join(", ") : "");
+  document.getElementById("hubs").innerHTML = data.hubs.map(h => `<li>${esc(h.id)} <span class="small">${h.betweenness.toFixed(2)}</span></li>`).join("");
+  const p = data.containment;
+  document.getElementById("plan").innerHTML = !p ? "No risky chains yet." :
+    `Cut ${p.cut.map(e => `<b>${esc(short(e.from))} → ${esc(short(e.to))}</b>`).join(", ")}: stops <b>${p.cost}</b> of ${p.total_traffic} normal events.<br>` +
+    `Isolating ${p.isolate_agents.map(a => esc(short(a))).join(", ")} instead stops <b>${p.isolate_cost}</b>.`;
+  const al = data.alerts.slice().reverse();
+  document.getElementById("alerts").innerHTML = !al.length ? "None yet." : al.map(a => `
+    <div class="alert ${selected && selected.id === a.id ? "sel" : ""}" data-id="${a.id}">
+      <span class="sev ${a.severity}">${a.severity}${a.action === "blocked" ? " · blocked" : ""}</span>
+      <b>${esc(short(a.agent))}</b> → ${esc(a.egress)} <span class="small">#${a.id}</span>
+      <div class="hops">${esc(a.scope)}${a.via_doc ? ", through a shared doc" : ""}: ${a.hops.map(h => esc(short(h.from))).concat(a.hops.length ? [esc(short(a.hops[a.hops.length - 1].to))] : []).join(" → ")}</div>
+      ${a.matched.length ? `<div class="vals">${a.matched.slice(0, 4).map(esc).join(", ")}</div>` : ""}
+    </div>`).join("");
+  document.querySelectorAll(".alert").forEach(el => el.onclick = () => {
+    const a = data.alerts.find(x => x.id === +el.dataset.id);
+    selected = selected && selected.id === a.id ? null : a; panel(); draw();
+  });
+  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+}
+
+async function tick() {
+  try {
+    const d = await (await fetch("/graph")).json();
+    if (d.last_event !== last) { data = d; last = d.last_event; panel(); draw(); }
+  } catch (e) { document.getElementById("updated").textContent = "gateway not reachable"; }
+}
+tick(); setInterval(tick, 3000);
+window.addEventListener("resize", () => data && draw());
+</script>
+</body>
+</html>
