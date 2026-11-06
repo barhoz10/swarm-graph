@@ -34,6 +34,9 @@ def main() -> None:
             print(f"      {h['from']} -> {h['to']}  ({h['via']})")
         if a["matched"]:
             print(f"      private values in payload: {', '.join(a['matched'][:5])}")
+        if a.get("review"):
+            r = a["review"]
+            print(f"      review ({r.get('secs')}s): {'REVEALS ' + ', '.join(r.get('facts', [])) if r.get('reveals') else 'nothing revealed'}: {r.get('reason', '')}")
 
     p = g["containment"]
     if p:

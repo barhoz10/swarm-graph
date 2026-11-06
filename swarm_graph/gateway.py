@@ -18,6 +18,7 @@ Run:  python -m swarm_graph.gateway       Env: GATEWAY_MODE=monitor|enforce
 """
 from __future__ import annotations
 
+import asyncio
 import itertools
 import json
 import os
@@ -36,12 +37,15 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from swarm_graph import company as co
-from swarm_graph import graph, leak
+from swarm_graph import graph, leak, semantic
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 DB_PATH = DATA / "events.db"
 UI_PATH = Path(__file__).resolve().parent / "ui.html"
 MODE = os.environ.get("GATEWAY_MODE", "monitor")
+REVIEW = os.environ.get("SWARM_REVIEW", "1") == "1"   # second opinion on "possible" alerts, off the hot path
+_review_slot = asyncio.Semaphore(1)
+_tasks: set = set()
 
 TOOLS: dict[str, list[dict]] = {}          # server -> tool specs
 INBOX: dict[str, deque] = defaultdict(deque)
@@ -171,10 +175,23 @@ async def call_tool(request: Request):
         taint_into(ctx, DOCS[doc]["labels"], DOCS[doc]["values"], ev)
     if sev:
         path = sorted({e for p in ctx["labels"].values() for e in p} | {ev})
-        log_event("alert", agent, target, ctx_id, list(ctx["labels"]),
-                  {"rule": "sensitive data reached egress", "severity": sev, "action": "allowed", "dest": dest,
-                   "matched": [leak.show(h) for h in hits], "path_events": path, "egress_event": ev})
+        alert_id = log_event("alert", agent, target, ctx_id, list(ctx["labels"]),
+                             {"rule": "sensitive data reached egress", "severity": sev, "action": "allowed", "dest": dest,
+                              "matched": [leak.show(h) for h in hits], "path_events": path, "egress_event": ev})
+        if sev == "possible" and REVIEW and ctx["values"]:
+            t = asyncio.create_task(review_later(alert_id, agent, target, ctx_id, list(ctx["values"]), args, dest))
+            _tasks.add(t)
+            t.add_done_callback(_tasks.discard)
     return JSONResponse({"ok": ok, "result": text[:3000]})
+
+
+async def review_later(alert_id: int, agent: str, target: str, ctx_id: str, values: list, args: dict, dest: str) -> None:
+    """Ask a local model whether a "possible" payload reveals private facts in other words. Never blocks the call."""
+    async with _review_slot:
+        t0 = time.perf_counter()
+        verdict = await semantic.review(values, args, dest)
+    verdict["secs"] = round(time.perf_counter() - t0, 1)
+    log_event("review", "gateway", target, ctx_id, [], {"alert": alert_id, "agent": agent, **verdict})
 
 
 async def send_message(request: Request):

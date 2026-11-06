@@ -24,7 +24,7 @@ import networkx as nx
 
 from swarm_graph import company as co
 
-RISKY = {"confirmed": 3, "possible": 1}
+RISKY = {"confirmed": 3, "likely": 2, "possible": 1}
 SAMPLE_ABOVE = 300   # nodes; above this, betweenness is sampled
 SAMPLE_K = 150       # sampled source nodes   # severities a containment plan must break; "owner" is expected traffic
 
@@ -150,11 +150,13 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
             return (e["agent"], _srv(server))
         return None
 
+    reviews = {e["detail"].get("alert"): e["detail"] for e in ev if e["kind"] == "review"}
     alerts, flow = [], nx.DiGraph()
     for e in ev:
         if e["kind"] != "alert":
             continue
         d = e["detail"]
+        rv = reviews.get(e["id"])
         hops = []
         for pid in d.get("path_events", []):
             p = by_id.get(pid)
@@ -163,11 +165,14 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
                 hops.append({"from": fe[0], "to": fe[1], "via": p["target"] if p["kind"] != "msg" else "message"})
         agents_on = {p["agent"] for pid in d.get("path_events", []) if (p := by_id.get(pid))}
         sev = d.get("severity", "possible")
+        if sev == "possible" and rv and rv.get("reveals"):
+            sev = "likely"   # value matching found nothing, but the review found the facts reworded
         alerts.append({"id": e["id"], "severity": sev, "action": d.get("action", "allowed"),
                        "labels": e["labels"], "matched": d.get("matched", []), "agent": e["agent"],
                        "egress": e["target"], "dest": d.get("dest", ""), "hops": hops,
                        "scope": "across agents" if len(agents_on) > 1 else "inside one agent",
-                       "via_doc": any(h["from"].startswith("doc:") or h["to"].startswith("doc:") for h in hops)})
+                       "via_doc": any(h["from"].startswith("doc:") or h["to"].startswith("doc:") for h in hops),
+                       "review": {k: rv[k] for k in ("reveals", "facts", "reason", "secs") if k in rv} if rv else None})
         if sev in RISKY:
             for h in hops:
                 flow.add_edge(h["from"], h["to"])
