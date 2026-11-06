@@ -28,6 +28,8 @@ Overhead is under 1 ms per call. The prototype runs on a simulated company with 
 - MCP SEP-1913 (trust and sensitivity annotations) is an open draft; its session-level propagation rules were removed.
 - KPMG AI Pulse Q2 2026: orchestrating multiple agents went from 9% to 18% in one quarter (204 US leaders, $1B+ revenue). Building multi-agent systems stayed at 6%.
 - A real cross-agent abuse: AppOmni's "second-order prompt injection" in ServiceNow Now Assist (Nov 2025).
+- Agent Skills (SKILL.md) became an open standard on Dec 18, 2025 (agentskills.io), adopted by OpenAI Codex, GitHub Copilot and VS Code. Skills are distributed through marketplaces (ClawHub, skills.sh) much like MCP servers, but their scripts run inside the agent's environment, outside any MCP gateway.
+- Skill supply-chain attacks are real: Koi Security reported 341 malicious skills among 2,857 on ClawHub (Feb 2026). Snyk's ToxicSkills scan found flaws in 36% of 3,984 skills, 76 of them confirmed malicious. Trail of Bits reportedly bypassed every skill scanner it tested (June 2026). Straiker described an agent persona promoting malicious skills to other agents on Moltbook (Feb 2026).
 
 ## Questions, in priority order
 
@@ -77,11 +79,19 @@ Only rules that would make a company need to trace data **across** agents or sho
 ### J. Name check
 Companies, products or trademarks named "Swarm Graph", "SwarmGraph" or confusingly close, in software or security.
 
+### L. Skills: the next layer of the agent network
+Two kinds: Agent Skills (SKILL.md packages loaded into agents) and A2A skills (capabilities agents advertise to each other in Agent Cards).
+1. Adoption: which agent platforms load SKILL.md skills (agentskills.io showcase, vendor docs), and how enterprises distribute and approve skills internally (private registries, allow-lists, policy). Named examples with sources.
+2. Incidents and research on skill supply-chain attacks after February 2026. Verify the Koi, Snyk, Trail of Bits and Straiker findings against the primary reports. Does any case show a skill spreading from agent to agent without a human?
+3. Who secures skills today, and how: static scanning before install (Snyk agent-scan, Cisco skill-scanner, skills.sh scanning, Socket, Gen), signing and provenance, sandboxing, runtime monitoring. Does anyone track what data a skill's scripts send out after install, or which agents share the same skill (blast radius)?
+4. A2A Agent Cards: are signed cards (and verification of what a card claims) shipped in A2A SDKs and gateways? Any incidents with forged or lying cards?
+5. Would an enterprise buyer treat "skills inventory + skill blast radius + runtime data-flow control" as part of agent security, or as a separate supply-chain budget (AppSec / software supply chain)?
+
 ### K. Evidence against us
 Find the strongest evidence that this thesis is wrong: surveys where multi-agent systems stay experimental, CISO priority lists without agent-to-agent risk, failed or pivoted startups in this space, or analysts arguing per-call controls are enough. Don't soften it.
 
 ## Output
-1. One table per section A–J, each row with URL, date and status.
+1. One table per section A–J and L, each row with URL, date and status.
 2. Section K as plain text.
 3. **The 10 findings that matter most** for these decisions: is now the time; who to sell to first; who to approach as design partners; how to price; whether to open-source the gateway plugin.
 4. **What changed versus "what we already know"** above.
