@@ -138,7 +138,7 @@ function draw() {
 function panel() {
   const c = data.counts, lat = data.latency;
   const m = document.getElementById("mode");
-  m.textContent = data.mode === "enforce" ? "enforce: confirmed leaks are blocked" : "monitor: alerts only";
+  m.textContent = data.mode === "enforce" ? "enforce: confirmed leaks are blocked" : data.mode === "viewer" ? "viewer: read-only" : "monitor: alerts only";
   m.className = "pill " + data.mode;
   const sev = data.severity;
   document.getElementById("stats").innerHTML = [
@@ -155,7 +155,8 @@ function panel() {
   document.getElementById("plan").innerHTML = !p ? "No risky chains yet." :
     `Cut ${p.cut.map(e => `<b>${esc(short(e.from))} → ${esc(short(e.to))}</b>`).join(", ")}: stops <b>${p.cost}</b> of ${p.total_traffic} normal events.<br>` +
     `Isolating ${p.isolate_agents.map(a => esc(short(a))).join(", ")} instead stops <b>${p.isolate_cost}</b>.` +
-    (data.cut.length ? `<br><b>Applied:</b> ${data.cut.map(esc).join(", ")} <button id="restore">Restore</button>`
+    (data.readonly ? `<br><span class="small">Read-only view of ${esc(data.source || "saved events")}.</span>` :
+     data.cut.length ? `<br><b>Applied:</b> ${data.cut.map(esc).join(", ")} <button id="restore">Restore</button>`
                      : `<br><button id="apply">Apply cut</button>`);
   const ap = document.getElementById("apply"), rs = document.getElementById("restore");
   if (ap) ap.onclick = () => cutAll(p.cut.map(enforceEdge).filter(Boolean), false);

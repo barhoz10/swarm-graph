@@ -36,7 +36,11 @@ def _srv(name: str) -> str:
 def _parse(rows):
     out = []
     for r in rows:
-        out.append({"id": r[0], "ts": r[1], "kind": r[2], "agent": r[3], "target": r[4], "ctx": r[5],
+        target = r[4] or ""
+        # ContextForge names tools "server-tool"; the engine's form is "server.tool"
+        if r[2] in ("tool", "alert", "blocked") and "." not in target and "-" in target:
+            target = target.replace("-", ".", 1)
+        out.append({"id": r[0], "ts": r[1], "kind": r[2], "agent": r[3], "target": target, "ctx": r[5],
                     "labels": json.loads(r[6]), "detail": json.loads(r[7])})
     return out
 
@@ -133,6 +137,21 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
         nodes.append({"id": n, "kind": "server", "dept": cfg["dept"], "active": n in g,
                       "sensitive": bool(cfg["sensitive"]), "egress": bool(cfg["egress"]),
                       "betweenness": round(between.get(n, 0), 4), "cluster": comm_of.get(n)})
+    # Nodes seen in traffic but not in the company spec (a laptop behind the local proxy,
+    # servers registered in ContextForge): keep them, or their edges would have no ends.
+    known = {n["id"] for n in nodes}
+    sens_srv = {e["target"].split(".")[0] for e in ev if e["kind"] == "tool" and e["detail"].get("sensitive")}
+    egr_srv = {e["target"].split(".")[0] for e in ev if e["kind"] == "tool" and e["detail"].get("egress")}
+    for n in g:
+        if n in known:
+            continue
+        if n.startswith("mcp:"):
+            nodes.append({"id": n, "kind": "server", "dept": "external", "active": True,
+                          "sensitive": n[4:] in sens_srv, "egress": n[4:] in egr_srv,
+                          "betweenness": round(between.get(n, 0), 4), "cluster": comm_of.get(n)})
+        else:
+            nodes.append({"id": n, "kind": "agent", "dept": "external", "active": True,
+                          "betweenness": round(between.get(n, 0), 4), "cluster": comm_of.get(n)})
     edges = [{"source": a, "target": b, "weight": w} for (a, b), w in traffic.items()]
 
     # ---------------------------------------------------------- alerts and their hops
