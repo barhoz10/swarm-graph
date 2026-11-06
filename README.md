@@ -22,9 +22,7 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | `docs/strategy/strategy-definition.md` | Why and how we win: vision, positioning, buyer, business model, go-to-market, moat, roadmap, funding |
 | `docs/strategy/icp-definition.md` | Who we sell to first, and how to qualify them |
 | `docs/strategy/market-and-threats.md` | The market, the players, and why it is or is not dangerous for us |
-| `docs/strategy/pitch-definition.md` | The pitch: one-pager, deck and demo, audiences, script, versions, hard questions |
-| `docs/strategy/safe-autonomy-strategy.md` | The partner's safe-autonomy direction (source for the umbrella and collective risk) |
-| `docs/strategy/pitch-onepager.md` | One page to send |
+| `docs/strategy/pitch-definition.md` | The pitch: the one-pager to send, how the deck and demo fit, the demo itself, audiences, script, versions, hard questions |
 | `docs/strategy/outreach-drafts.md` | Outreach drafts, nothing sent |
 
 ## How it fits
