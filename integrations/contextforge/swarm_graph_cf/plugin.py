@@ -193,7 +193,8 @@ class SwarmGraphPlugin(Plugin):
         self.engine.after_tool(
             ctx, agent, label, True, text, ev,
             doc_write=str(args.get(doc_arg_w)) if payload.name == self.doc_write.get("tool") else None,
-            doc_read=str(args.get(doc_arg_r)) if payload.name == self.doc_read.get("tool") else None)
+            doc_read=str(args.get(doc_arg_r)) if payload.name == self.doc_read.get("tool") else None,
+            server=payload.name.split("-", 1)[0], args=args, egress=st.get("egress", False))
         d = st.get("decision")
         if d is not None and d.severity:
             self.engine.alert(ctx, agent, payload.name, d, ev, "allowed", self._dest(args))

@@ -178,3 +178,23 @@ def test_owner_rule_does_not_hold_with_an_extra_outside_recipient():
     args = {"to": f"{CUSTOMER['email']}, spy@out.example", "body": f"Hi {CUSTOMER['contact']}"}
     hits = leak.match(fp, args)
     assert leak.severity(hits, leak.single_recipient(leak.external_recipients(args, "acme.example"))) == "confirmed"
+
+
+def test_private_values_written_into_any_tool_travel_to_its_readers():
+    e, _ = make(enforce=True)
+    pay = json.dumps({"dept": "Engineering", "headcount": 7, "total_salary_usd": 1045000})
+    e.after_tool("p1", "payroll", "hr", True, pay, ev=1)
+    # A writes the figure into a CRM field (not a shared doc)
+    e.after_tool("p1", "payroll", None, True, '{"ok": true}', ev=2, server="crm",
+                 args={"customer_id": "C-1000", "stage": "payroll 1,045,000"})
+    # B reads anything from the CRM, then emails the figure out
+    e.after_tool("b1", "sales", "crm", True, json.dumps([CUSTOMER]), ev=3, server="crm", args={"customer_id": "C-1000"})
+    d = e.before_egress("b1", "sales", {"to": "x@out.example", "body": "payroll 1,045,000"}, "x@out.example")
+    assert d.severity == "confirmed" and d.block
+
+
+def test_writes_without_private_values_taint_nothing():
+    e, _ = make(enforce=True)
+    e.after_tool("p1", "a", "finance", True, LEDGER, ev=1)
+    e.after_tool("p1", "a", None, True, "{}", ev=2, server="tickets", args={"text": "customer asked about export speed"})
+    assert "tickets" not in e.stores

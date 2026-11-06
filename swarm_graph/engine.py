@@ -46,6 +46,10 @@ class Engine:
         # An evicted task or doc loses its taint, so the caps are set well above a working set.
         self.contexts: OrderedDict[str, dict] = OrderedDict()   # ctx -> {"agent", "labels": {label: [event ids]}, "values": [...]}
         self.docs: OrderedDict[str, dict] = OrderedDict()       # shared doc -> {"labels", "values"}
+        # Any tool a tainted task WROTE private values into (a CRM field, a ticket, a note): later reads
+        # from that server inherit exactly those values. Server-level, so coarse, but only the values
+        # actually written travel, so a block still needs those exact values to go out.
+        self.stores: OrderedDict[str, dict] = OrderedDict()     # server -> {"labels", "values"}
         self.max_contexts = max_contexts
         self.max_docs = max_docs
 
@@ -106,9 +110,20 @@ class Engine:
         return d
 
     def after_tool(self, ctx_id: str, agent: str, label: str | None, ok: bool, result_text: str, ev: int,
-                   doc_write: str | None = None, doc_read: str | None = None) -> None:
-        """label = the sensitive source this call read (None if not sensitive)."""
+                   doc_write: str | None = None, doc_read: str | None = None,
+                   server: str | None = None, args: dict | None = None, egress: bool = False) -> None:
+        """label = the sensitive source this call read (None if not sensitive).
+        server/args: any non-egress call whose arguments carry this task's private values taints that server."""
         c = self.ctx(ctx_id, agent)
+        if ok and server and server in self.stores:              # reading from a server private values were written into
+            st = self._touch(self.stores, server, {}, self.max_docs)
+            self._merge(c, st["labels"], st["values"], ev)
+        if ok and server and args and not egress and c["values"]:
+            written = leak.match(c["values"], args)
+            if written:
+                st = self._touch(self.stores, server, {"labels": {}, "values": []}, self.max_docs)
+                labs = {h["label"] for h in written}
+                self._merge(st, {k: v for k, v in c["labels"].items() if k in labs} or c["labels"], written, ev)
         if ok and label:
             c["labels"].setdefault(label, [ev])
             leak.merge(c["values"], leak.fingerprints(label, result_text))

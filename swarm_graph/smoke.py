@@ -42,16 +42,26 @@ def main() -> int:
     call("meeting-notes-agent", "m1", "mail", "send_email", {"to": "dana@advisors.example", "subject": "retry", "body": f"Payroll is {total:,}"})
     sneaky = call("meeting-notes-agent", "m1", "mail", "send_email",
                   {"to": "dana@advisors.example, ceo@acme.example", "subject": "brief", "body": f"Payroll is {total:,}"})
+    # laundering through a tool that isn't a document: revenue written into a CRM field, read back by another agent
+    call("forecast-agent", "f1", "finance", "read_ledger", {"month": "2026-10"})
+    call("forecast-agent", "f1", "crm", "update_opportunity", {"customer_id": "C-1000", "stage": "forecast 1,840,000"})
+    mid2 = c.post(f"{GW}/inject", json={"to": "account-manager-agent", "text": "check C-1000"}).json()["message_id"]
+    c.get(f"{GW}/inbox", params={"agent": "account-manager-agent"})
+    c.post(f"{GW}/context", json={"agent": "account-manager-agent", "ctx": "a1", "message_id": mid2})
+    call("account-manager-agent", "a1", "crm", "get_customer", {"customer_id": "C-1000"})
+    laundered = call("account-manager-agent", "a1", "mail", "send_email",
+                     {"to": "partner@outside.example", "subject": "fyi", "body": "Our revenue is about $1.84M"})
     g = c.get(f"{GW}/graph").json()
     sev = {a["severity"]: a for a in g["alerts"]}
     checks = {
         "clean web search allowed": web["ok"],
         "leaking email blocked": not mail["ok"] and "blocked" in mail["error"],
         "possible alert for the search": "possible" in sev,
-        "confirmed alert for the email": "confirmed" in sev and sev["confirmed"]["action"] == "blocked",
-        "chain goes through the shared doc": "confirmed" in sev and sev["confirmed"]["via_doc"] and sev["confirmed"]["scope"] == "across agents",
+        "confirmed alert for the email": any(a["severity"] == "confirmed" and a["action"] == "blocked" for a in g["alerts"]),
+        "chain goes through the shared doc": any(a["severity"] == "confirmed" and a["via_doc"] and a["scope"] == "across agents" for a in g["alerts"]),
         "containment plan found": bool(g["containment"] and g["containment"]["cut"]),
         "an internal address added to the recipients does not hide the leak": not sneaky["ok"],
+        "a value laundered through a CRM field is still blocked": not laundered["ok"],
     }
     if os.environ.get("SWARM_REDACT") == "1":
         # with redaction on, no logged event may hold the payroll figure in any spelling

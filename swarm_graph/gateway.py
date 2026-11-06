@@ -172,7 +172,8 @@ async def call_tool(request: Request):
     doc = str(args.get("doc", ""))
     ENGINE.after_tool(ctx_id, agent, server if sensitive else None, ok, text, ev,
                       doc_write=doc if (server, tool) == ("files", "write_doc") else None,
-                      doc_read=doc if (server, tool) == ("files", "read_doc") else None)
+                      doc_read=doc if (server, tool) == ("files", "read_doc") else None,
+                      server=server, args=args, egress=egress)
     if decision.severity:
         alert_id = ENGINE.alert(ctx_id, agent, target, decision, ev, "allowed", dest)
         values = ENGINE.ctx(ctx_id, agent)["values"]
@@ -253,7 +254,8 @@ async def observe_post(request: Request):
                    {"args": ENGINE.scrub(ctx_id, args), "ok": ok, "sensitive": bool(p.get("sensitive")), "egress": bool(p.get("egress")),
                     "result_chars": len(text), "gw_ms": round(p["gw_ms"], 2), "via": "local-proxy"})
     ENGINE.after_tool(ctx_id, agent, p.get("label") if p.get("sensitive") else None, ok, text, ev,
-                      doc_write=p.get("doc_write"), doc_read=p.get("doc_read"))
+                      doc_write=p.get("doc_write"), doc_read=p.get("doc_read"),
+                      server=server, args=args, egress=bool(p.get("egress")))
     if p["decision"].severity:
         alert_id = ENGINE.alert(ctx_id, agent, target, p["decision"], ev, "allowed", destination(args))
         values = ENGINE.ctx(ctx_id, agent)["values"]

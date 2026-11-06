@@ -119,7 +119,8 @@ class SwarmGraphGuardrail(GuardrailPlugin):
         dw, dr = self.doc_write.get(c.server_name), self.doc_read.get(c.server_name)
         self.engine.after_tool(self.ctx, self.agent, c.server_name if sensitive else None, True, text, ev,
                                doc_write=str(args.get(dw[1])) if dw and c.capability_name == dw[0] else None,
-                               doc_read=str(args.get(dr[1])) if dr and c.capability_name == dr[0] else None)
+                               doc_read=str(args.get(dr[1])) if dr and c.capability_name == dr[0] else None,
+                               server=c.server_name, args=args, egress=egress)
         if d.severity:
             self.engine.alert(self.ctx, self.agent, target, d, ev, "allowed", str(args.get(self.recipient_arg) or args.get("query") or ""))
         return c.response

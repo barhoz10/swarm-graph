@@ -33,6 +33,7 @@ Private data that a task read from a sensitive tool, then sent out (web, outside
 ## Fixed during the night of 2026-11-06
 
 - **Recipient bypass.** A mail call counted as internal when the `to` string *ended* with the company domain, so `"x@evil.com, ceo@acme.example"` went out unchecked. Now every address in to, cc and bcc is parsed, and a call is internal only if all of them are. The owner rule needs a single outside recipient. Fixed in the gateway, the local proxy and both plugins; smoke tests it.
+- **Laundering through a tool that isn't a document.** Only shared docs carried taint, so a value written into a CRM field and read back by another agent arrived as "possible". Now any non-egress call whose arguments hold the task's private values attaches exactly those values to that server, and later readers inherit them. Server-level, so coarse; but only the written values travel, so a block still needs those exact values to go out. Smoke tests it.
 - **Redaction gaps.** Blocked-event paths (edge cut, server not allowed, peer not allowed) and the paraphrase model's explanation logged raw values. Found with a redacted LLM run; all are scrubbed now, and smoke checks it.
 
 ## What the prototype itself exposes
