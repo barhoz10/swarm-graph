@@ -32,8 +32,12 @@ FIELDS = {
 ALERT_ONLY = set(filter(None, os.environ.get("SWARM_ALERT_ONLY_FIELDS", "company").split(",")))
 MIN_NUMBER = 1000          # smaller numbers (headcount, plan size) match too much by chance
 MAX_VALUES = 300           # per context, to keep messages light
-_NUM = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|bn|billion)?(?![a-z])")
-_MULT = {None: 1, "k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+# A number is the whole digit run ((?!\d) stops backtracking to a shorter one), then an optional
+# scale word that is not part of a longer word: "1840000usd" is 1840000, "1.84mil" is 1.84 million,
+# "12 months" is 12.
+_NUM = re.compile(r"(\d[\d,]*(?:\.\d+)?)(?![\d.,]\d)(?:\s*(thousand|million|billion|mil|mm|bn|k|m|b)(?![a-z]))?")
+_MULT = {None: 1, "k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "mil": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}
+TOLERANCE = 0.03   # only for numbers written in rounded form
 
 
 def _records(obj):
@@ -74,14 +78,20 @@ def merge(into: list[dict], new: list[dict]) -> None:
             seen.add((x["kind"], x["v"]))
 
 
-def _numbers(text: str) -> list[float]:
+def _numbers(text: str) -> list[tuple[float, bool]]:
+    """(value, rounded) for every number. rounded = written with a scale word or decimals ("$1.84M",
+    "1.8 million", "1840k"): those match within TOLERANCE. Plain digits ("1,210", "T-1210") must match exactly."""
     found = []
     for m in _NUM.finditer(text):
         try:
-            found.append(float(m.group(1).replace(",", "")) * _MULT[m.group(2)])
+            found.append((float(m.group(1).replace(",", "")) * _MULT[m.group(2)], bool(m.group(2)) or "." in m.group(1)))
         except ValueError:
             pass
     return found
+
+
+def _num_hit(found: list[tuple[float, bool]], v: float) -> bool:
+    return any(abs(n - v) <= (TOLERANCE * abs(v) if rounded else 0.5) for n, rounded in found)
 
 
 _B64 = re.compile(r"[A-Za-z0-9+/_-]{12,}={0,2}")
@@ -116,14 +126,21 @@ def _views(raw: str) -> str:
             pass
     joined = "\n".join(views)
     views.append(_SPACED_DIGITS.sub(lambda m: re.sub(r"\D", "", m.group(0)), joined))
-    views.append(joined[::-1])
     return "\n".join(views)
+
+
+def _reversed_digits(raw: str) -> list[tuple[float, bool]]:
+    """Digit runs read backwards ("0005401" -> 1045000), matched exactly only: a reversed number with
+    a tolerance would turn random IDs into leaks."""
+    return [(float(d[::-1]), False) for d in re.findall(r"\d{4,}", raw)]
 
 
 def match(values: list[dict], payload: dict) -> list[dict]:
     """Private values that appear in an outgoing payload, also under simple encodings."""
-    text = _views(json.dumps(payload, ensure_ascii=False)).lower().replace("$", "")
-    nums = _numbers(text)
+    raw = json.dumps(payload, ensure_ascii=False)
+    text = _views(raw).lower().replace("$", "")
+    nums = _numbers(text) + _reversed_digits(text)
+    text = text + "\n" + text[::-1]   # reversed strings ("elpmaxe.dlrowhtron@rin") are still matched exactly
     hits = []
     # Longest strings first, and each match consumes its text, so a short value inside a longer one
     # ("northwind" inside "northwind 2" or "nir@northwind.example") doesn't count as a second hit.
@@ -134,8 +151,7 @@ def match(values: list[dict], payload: dict) -> list[dict]:
     for x in values:
         if x["kind"] == "s":
             continue
-        if any(abs(n - x["v"]) <= 0.03 * abs(x["v"]) for n in nums):
-            # within 3%: catches rounding such as 1,840,000 -> 1.84M or 1.8 million
+        if _num_hit(nums, x["v"]):   # exact, or within 3% when written rounded (1.84M, 1.8 million)
             hits.append(x)
     return hits
 
@@ -172,11 +188,12 @@ def redact(obj, values: list[dict]):
                 n = float(m.group(1).replace(",", "")) * _MULT[(m.group(2) or "").lower() or None]
             except (ValueError, KeyError):
                 return m.group(0)
+            rounded = bool(m.group(2)) or "." in m.group(1)
             for v, tag in nums:
-                if abs(n - v) <= 0.03 * abs(v):
+                if abs(n - v) <= (TOLERANCE * abs(v) if rounded else 0.5):
                     return tag
             return m.group(0)
-        return re.sub(r"\$?(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|mm|million|b|bn|billion)?(?![a-z])", num, text, flags=re.IGNORECASE)
+        return re.sub(r"\$?" + _NUM.pattern, num, text, flags=re.IGNORECASE)
 
     if isinstance(obj, str):
         return one(obj)
@@ -185,7 +202,7 @@ def redact(obj, values: list[dict]):
     if isinstance(obj, list):
         return [redact(v, values) for v in obj]
     if isinstance(obj, (int, float)) and not isinstance(obj, bool):
-        return one(str(obj)) if any(abs(obj - v) <= 0.03 * abs(v) for v, _ in nums) else obj
+        return one(str(obj)) if any(abs(obj - v) <= 0.5 for v, _ in nums) else obj
     return obj
 
 

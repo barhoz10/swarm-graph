@@ -14,6 +14,8 @@ so graph.analyse and the dashboard work on data from either integration.
 from __future__ import annotations
 
 import json
+import os
+import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Callable
@@ -30,6 +32,7 @@ class Decision:
     hits: list[dict] = field(default_factory=list)
     block: bool = False
     split: bool = False                  # the value was assembled from several egress calls
+    floor: bool = False                  # found through the agent's recent values, not the claimed task
 
     @property
     def matched(self) -> list[str]:
@@ -52,6 +55,10 @@ class Engine:
         self.stores: OrderedDict[str, dict] = OrderedDict()     # server -> {"labels", "values"}
         self.max_contexts = max_contexts
         self.max_docs = max_docs
+        # Per-agent floor: every private value an agent held recently, whatever task id it claims.
+        # The task id comes from the caller, so a new id must not wash taint away.
+        self.agents: OrderedDict[str, dict] = OrderedDict()     # agent -> {"labels", "values", "ts"}
+        self.agent_ttl = float(os.environ.get("SWARM_AGENT_TAINT_SECS") or 3600)
 
     # ------------------------------------------------------------ state
     @staticmethod
@@ -76,11 +83,27 @@ class Engine:
                 "values": list(c["values"])}
 
     def inherit(self, ctx_id: str, agent: str, snap: dict | None) -> list[str]:
+        """A task starts from a message. An existing task with the same id keeps its taint and gains the
+        message's: reusing an id must never wash taint away."""
         snap = snap or {"labels": {}, "values": []}
-        self.contexts.pop(ctx_id, None)
-        self._touch(self.contexts, ctx_id, {"agent": agent, "labels": {k: list(v) for k, v in snap["labels"].items()},
-                                            "values": list(snap["values"])}, self.max_contexts)
-        return sorted(snap["labels"])
+        c = self.ctx(ctx_id, agent)
+        self._merge(c, {k: list(v) for k, v in snap["labels"].items()}, snap["values"], None)
+        self._hold(agent, snap["labels"], snap["values"])
+        return sorted(c["labels"])
+
+    def _hold(self, agent: str, labels: dict, values: list) -> None:
+        """Record values on the agent's floor."""
+        if not values and not labels:
+            return
+        f = self._touch(self.agents, agent, {"labels": {}, "values": [], "ts": 0.0}, self.max_contexts)
+        self._merge(f, labels, values, None)
+        f["ts"] = time.time()
+
+    def _floor(self, agent: str) -> dict | None:
+        f = self.agents.get(agent)
+        if f and time.time() - f["ts"] <= self.agent_ttl:
+            return f
+        return None
 
     @staticmethod
     def _merge(dst: dict, labels: dict, values: list, ev: int | None) -> None:
@@ -92,18 +115,25 @@ class Engine:
     def before_egress(self, ctx_id: str, agent: str, args: dict, recipient: str | None) -> Decision:
         """Grade an egress call before it runs. Blocks only confirmed leaks, only in enforce mode."""
         c = self.ctx(ctx_id, agent)
-        if not c["labels"]:
+        floor = self._floor(agent)
+        if not c["labels"] and not floor:
             return Decision()
-        hits = leak.match(c["values"], args)
-        split = False
+        hits = leak.match(c["values"], args) if c["labels"] else []
+        split, via_floor = False, False
+        if not hits and floor:
+            # The claimed task holds nothing (or not this value), but the agent held it recently: still a leak.
+            hits = leak.match(floor["values"], args)
+            via_floor = bool(hits)
+            if not hits and not c["labels"]:
+                return Decision()      # an untainted task of a once-tainted agent: no alert without a value
         history = c.setdefault("egress", [])
-        if not hits and history:
+        if not hits and history and c["labels"]:
             # Nothing in this payload alone: check it together with this task's recent egress
             hits = leak.match_split(c["values"], history, args)
             split = bool(hits)
         sev = leak.severity(hits, recipient)
         blocking = [h for h in hits if h["field"] not in leak.ALERT_ONLY]   # alert-only fields never block alone
-        d = Decision(sev, hits, block=(sev == "confirmed" and self.enforce and bool(blocking)), split=split)
+        d = Decision(sev, hits, block=(sev == "confirmed" and self.enforce and bool(blocking)), split=split, floor=via_floor)
         if not d.block:   # this payload is going out: remember it for split detection
             history.append(json.dumps(args, ensure_ascii=False)[:1000])
             del history[:-EGRESS_WINDOW]
@@ -115,6 +145,7 @@ class Engine:
         """label = the sensitive source this call read (None if not sensitive).
         server/args: any non-egress call whose arguments carry this task's private values taints that server."""
         c = self.ctx(ctx_id, agent)
+        before = len(c["values"])                                # to tell whether this call gave the agent new values
         if ok and server and server in self.stores:              # reading from a server private values were written into
             st = self._touch(self.stores, server, {}, self.max_docs)
             self._merge(c, st["labels"], st["values"], ev)
@@ -132,6 +163,8 @@ class Engine:
         if ok and doc_read and doc_read in self.docs:
             d = self._touch(self.docs, doc_read, {}, self.max_docs)
             self._merge(c, d["labels"], d["values"], ev)
+        if len(c["values"]) > before or (ok and label):     # the agent now holds these values
+            self._hold(agent, c["labels"], c["values"])
 
     def scrub(self, ctx_id: str, obj):
         """obj with this task's private values masked, when redaction is on."""
@@ -141,12 +174,15 @@ class Engine:
 
     def alert(self, ctx_id: str, agent: str, target: str, decision: Decision, ev: int, action: str, dest: str) -> int:
         c = self.ctx(ctx_id, agent)
-        path = sorted({e for p in c["labels"].values() for e in p} | {ev})
+        src = (self._floor(agent) or c) if decision.floor else c   # the path the values really took
+        path = sorted({e for p in src["labels"].values() for e in p} | {ev})
         matched = [f"{h['label']}.{h['field']}" for h in decision.hits] if self.redact else decision.matched
         detail = {"rule": "sensitive data reached egress", "severity": decision.severity, "action": action,
                   "dest": self.scrub(ctx_id, dest), "matched": matched, "path_events": path, "egress_event": ev}
         if decision.split:
             detail["split"] = True   # assembled from several calls; earlier parts already left
+        if decision.floor:
+            detail["floor"] = True   # the claimed task held nothing; the agent held these values recently
         if decision.severity == "confirmed" and action == "allowed":
             detail["policy"] = "alert only: " + ", ".join(sorted({h["field"] for h in decision.hits}))
-        return self.log("alert", agent, target, ctx_id, list(c["labels"]), detail)
+        return self.log("alert", agent, target, ctx_id, list(src["labels"]), detail)

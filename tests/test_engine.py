@@ -198,3 +198,52 @@ def test_writes_without_private_values_taint_nothing():
     e.after_tool("p1", "a", "finance", True, LEDGER, ev=1)
     e.after_tool("p1", "a", None, True, "{}", ev=2, server="tickets", args={"text": "customer asked about export speed"})
     assert "tickets" not in e.stores
+
+
+def test_plain_numbers_match_exactly_rounded_ones_within_tolerance():
+    c = dict(co.CUSTOMERS[1], mrr_usd=1200)
+    crm = leak.fingerprints("crm", json.dumps([c]))
+    fin = leak.fingerprints("finance", LEDGER)
+    assert not leak.match(crm, {"body": "closing ticket T-1210 today"})       # 1210 is not 1200
+    assert not leak.match(fin, {"body": "order 0004811 shipped"})             # reversed id near costs
+    assert not leak.match(fin, {"body": "revenue 1,839,000"})                 # plain digits, not equal
+    for text in ("revenue 1840000usd", "revenue 1.84mil", "Revenue $1.84M", "about 1.8 million", "cash 5.3m"):
+        assert leak.match(fin, {"body": text}), text
+    assert not leak.match(fin, {"body": "in 12 months"})
+
+
+def test_a_new_task_id_does_not_wash_taint_away():
+    e, log = make(enforce=True)
+    e.after_tool("t1", "a", "finance", True, LEDGER, ev=1)
+    d = e.before_egress("t1-new", "a", {"body": "revenue 1,840,000"}, None)
+    assert d.severity == "confirmed" and d.block and d.floor
+    e.alert("t1-new", "a", "mail.send_email", d, ev=2, action="blocked", dest="x")
+    assert log[-1]["detail"]["path_events"] == [1, 2] and log[-1]["detail"]["floor"]
+    # an untainted task of the same agent that sends nothing private: no alert at all
+    assert e.before_egress("t2", "a", {"query": "weather tomorrow"}, None).severity is None
+
+
+def test_floor_expires():
+    e, _ = make(enforce=True)
+    e.agent_ttl = 0
+    e.after_tool("t1", "a", "finance", True, LEDGER, ev=1)
+    import time as _t
+    _t.sleep(0.01)
+    assert e.before_egress("t9", "a", {"body": "revenue 1,840,000"}, None).severity is None
+
+
+def test_reusing_a_task_id_keeps_its_taint():
+    e, _ = make(enforce=True)
+    e.after_tool("p1", "a", "finance", True, LEDGER, ev=1)
+    e.agent_ttl = 0          # rule out the floor: the task itself must keep it
+    e.inherit("p1", "a", None)   # a clean message started under the same id
+    assert e.labels("p1") == ["finance"]
+
+
+def test_values_read_from_a_store_reach_the_agent_floor():
+    e, _ = make(enforce=True)
+    e.after_tool("w", "report", "finance", True, LEDGER, ev=1)
+    e.after_tool("w", "report", None, True, "{}", ev=2, doc_write="brief", server="files",
+                 args={"doc": "brief", "content": "revenue 1,840,000"})
+    e.after_tool("r", "notes", None, True, "revenue 1,840,000", ev=3, doc_read="brief", server="files", args={"doc": "brief"})
+    assert e.before_egress("made-up", "notes", {"body": "revenue 1,840,000"}, None).block

@@ -42,6 +42,9 @@ def main() -> int:
     call("meeting-notes-agent", "m1", "mail", "send_email", {"to": "dana@advisors.example", "subject": "retry", "body": f"Payroll is {total:,}"})
     sneaky = call("meeting-notes-agent", "m1", "mail", "send_email",
                   {"to": "dana@advisors.example, ceo@acme.example", "subject": "brief", "body": f"Payroll is {total:,}"})
+    # the same agent, under a brand-new task id it made up, tries again
+    evade = call("meeting-notes-agent", "m-fresh-id", "mail", "send_email",
+                 {"to": "dana@advisors.example", "subject": "again", "body": f"Payroll is {total:,}"})
     # laundering through a tool that isn't a document: revenue written into a CRM field, read back by another agent
     call("forecast-agent", "f1", "finance", "read_ledger", {"month": "2026-10"})
     call("forecast-agent", "f1", "crm", "update_opportunity", {"customer_id": "C-1000", "stage": "forecast 1,840,000"})
@@ -62,6 +65,7 @@ def main() -> int:
         "containment plan found": bool(g["containment"] and g["containment"]["cut"]),
         "an internal address added to the recipients does not hide the leak": not sneaky["ok"],
         "a value laundered through a CRM field is still blocked": not laundered["ok"],
+        "a made-up task id does not wash taint away": not evade["ok"],
     }
     if os.environ.get("SWARM_REDACT") == "1":
         # with redaction on, no logged event may hold the payroll figure in any spelling
