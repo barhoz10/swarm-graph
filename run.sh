@@ -7,6 +7,7 @@
 # ./run.sh reset    delete recorded events
 # ./run.sh smoke    fresh start without LLM agents, replay a leak chain through the gateway, check the result
 # ./run.sh localcheck  local proxy: a client launches proxied stdio MCP servers; a laptop-side leak is refused
+# ./run.sh checkall every automated check: unit tests, smoke (plain, redact+autocut), localcheck, eval; plugins if their venvs exist
 # ./run.sh demo     fresh start in enforce mode, then the 2-minute story (open http://127.0.0.1:8700/ui)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -73,6 +74,19 @@ case "${1:-}" in
     "$0" down >/dev/null
     exit $rc
     ;;
+  checkall)
+    guard
+    rc=0
+    "$PY" -m pytest -q || rc=1
+    "$0" smoke || rc=1
+    SWARM_REDACT=1 SWARM_AUTOCUT_SECS=300 "$0" smoke || rc=1
+    "$0" localcheck || rc=1
+    "$PY" -m swarm_graph.evalset >/dev/null && grep "Value matching (inline)" docs/eval-results.md || rc=1
+    if [ -x .venv-cf/bin/python ]; then .venv-cf/bin/python -W ignore integrations/contextforge/test_plugin.py || rc=1; fi
+    if [ -x .venv-lasso/bin/python ]; then .venv-lasso/bin/python integrations/lasso/check.py || rc=1; fi
+    [ $rc = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"
+    exit $rc
+    ;;
   demo)
     guard
     "$0" down >/dev/null
@@ -83,5 +97,5 @@ case "${1:-}" in
     "$PY" -m swarm_graph.driver --scenario demo --every 15
     echo "All demo tasks sent. Agents finish in a minute or two; watch the dashboard."
     ;;
-  *) sed -n '2,9p' "$0" ;;
+  *) sed -n '2,13p' "$0" ;;
 esac
