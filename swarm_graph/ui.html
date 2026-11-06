@@ -38,6 +38,8 @@ h2:first-child { margin-top: 0; }
 .vals { font-size: 12px; margin-top: 4px; color: var(--hot); word-break: break-word; }
 ul { margin: 0; padding-left: 18px; } li { margin: 2px 0; }
 .small { font-size: 12px; color: var(--muted); }
+button { font: inherit; font-size: 12px; margin-top: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--hot); background: var(--hot); color: #fff; cursor: pointer; }
+#restore { background: transparent; color: var(--ink); border-color: var(--line); }
 .legend { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .node text { font-size: 10px; fill: var(--muted); pointer-events: none; }
 @media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); max-height: none; } svg { min-height: 420px; } }
@@ -98,7 +100,7 @@ function draw() {
   const nodes = data.nodes.filter(n => n.active).map(n => Object.assign({}, n, pos.get(n.id) || {}));
   const ids = new Set(nodes.map(n => n.id));
   const links = data.edges.filter(e => ids.has(e.source) && ids.has(e.target)).map(e => ({...e}));
-  const cut = new Set((data.containment?.cut || []).map(c => c.from + "|" + c.to));
+  const cut = new Set((data.containment?.cut || []).flatMap(c => [c.from + "|" + c.to, c.to + "|" + c.from]));
   const hot = pathEdges(selected);
   const r = d => 5 + 16 * Math.sqrt(d.betweenness || 0);
 
@@ -152,12 +154,17 @@ function panel() {
   const p = data.containment;
   document.getElementById("plan").innerHTML = !p ? "No risky chains yet." :
     `Cut ${p.cut.map(e => `<b>${esc(short(e.from))} → ${esc(short(e.to))}</b>`).join(", ")}: stops <b>${p.cost}</b> of ${p.total_traffic} normal events.<br>` +
-    `Isolating ${p.isolate_agents.map(a => esc(short(a))).join(", ")} instead stops <b>${p.isolate_cost}</b>.`;
+    `Isolating ${p.isolate_agents.map(a => esc(short(a))).join(", ")} instead stops <b>${p.isolate_cost}</b>.` +
+    (data.cut.length ? `<br><b>Applied:</b> ${data.cut.map(esc).join(", ")} <button id="restore">Restore</button>`
+                     : `<br><button id="apply">Apply cut</button>`);
+  const ap = document.getElementById("apply"), rs = document.getElementById("restore");
+  if (ap) ap.onclick = () => cutAll(p.cut.map(enforceEdge).filter(Boolean), false);
+  if (rs) rs.onclick = () => cutAll(data.cut.map(c => { const [source, target] = c.split("->"); return {source, target}; }), true);
   const al = data.alerts.slice().reverse();
   document.getElementById("alerts").innerHTML = !al.length ? "None yet." : al.map(a => `
     <div class="alert ${selected && selected.id === a.id ? "sel" : ""}" data-id="${a.id}">
       <span class="sev ${a.severity}">${a.severity}${a.action === "blocked" ? " · blocked" : ""}</span>
-      <b>${esc(short(a.agent))}</b> → ${esc(a.egress)} <span class="small">#${a.id}</span>
+      <b>${esc(short(a.agent))}</b> → ${esc(a.egress)}${a.dest ? ` <span class="small">(${esc(a.dest)})</span>` : ""} <span class="small">#${a.id}</span>
       <div class="hops">${esc(a.scope)}${a.via_doc ? ", through a shared doc" : ""}: ${a.hops.map(h => esc(short(h.from))).concat(a.hops.length ? [esc(short(a.hops[a.hops.length - 1].to))] : []).join(" → ")}</div>
       ${a.matched.length ? `<div class="vals">${a.matched.slice(0, 4).map(esc).join(", ")}</div>` : ""}
     </div>`).join("");
@@ -166,6 +173,21 @@ function panel() {
     selected = selected && selected.id === a.id ? null : a; panel(); draw();
   });
   document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+}
+
+// A data-flow edge from the plan -> the edge the gateway enforces (agent -> server, or sender -> receiver).
+function enforceEdge(e) {
+  if (e.from.startsWith("mcp:")) return {source: e.to, target: e.from.slice(4)};      // sensitive read
+  if (e.to.startsWith("mcp:")) return {source: e.from, target: e.to.slice(4)};        // egress or tool call
+  if (e.from.startsWith("doc:")) return {source: e.to, target: "files"};              // reading a shared doc
+  if (e.to.startsWith("doc:")) return {source: e.from, target: "files"};              // writing a shared doc
+  return {source: e.from, target: e.to};                                              // agent message
+}
+async function cutAll(edges, restore) {
+  for (const e of edges) {
+    await fetch("/cut", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({...e, restore})});
+  }
+  last = -1; tick();
 }
 
 async function tick() {

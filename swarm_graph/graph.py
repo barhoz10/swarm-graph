@@ -152,7 +152,7 @@ def analyse(rows) -> dict:
         sev = d.get("severity", "possible")
         alerts.append({"id": e["id"], "severity": sev, "action": d.get("action", "allowed"),
                        "labels": e["labels"], "matched": d.get("matched", []), "agent": e["agent"],
-                       "egress": e["target"], "hops": hops,
+                       "egress": e["target"], "dest": d.get("dest", ""), "hops": hops,
                        "scope": "across agents" if len(agents_on) > 1 else "inside one agent",
                        "via_doc": any(h["from"].startswith("doc:") or h["to"].startswith("doc:") for h in hops)})
         if sev in RISKY:

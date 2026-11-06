@@ -5,6 +5,7 @@
 # ./run.sh report   traffic, graph and chain alerts
 # ./run.sh down     stop everything
 # ./run.sh reset    delete recorded events
+# ./run.sh demo     fresh start in enforce mode, then the 2-minute story (open http://127.0.0.1:8700/ui)
 set -euo pipefail
 cd "$(dirname "$0")"
 PY=.venv/bin/python
@@ -33,5 +34,14 @@ case "${1:-}" in
     echo "Down."
     ;;
   reset) rm -f data/events.db data/egress.jsonl; echo "Events cleared." ;;
-  *) sed -n '2,7p' "$0" ;;
+  demo)
+    "$0" down >/dev/null
+    rm -f data/events.db data/egress.jsonl
+    GATEWAY_MODE=enforce "$0" up
+    sleep 6
+    echo "Open http://127.0.0.1:8700/ui and start recording."
+    "$PY" -m swarm_graph.driver --scenario demo --every 15
+    echo "All demo tasks sent. Agents finish in a minute or two; watch the dashboard."
+    ;;
+  *) sed -n '2,9p' "$0" ;;
 esac

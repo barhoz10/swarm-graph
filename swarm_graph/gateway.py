@@ -135,12 +135,13 @@ async def call_tool(request: Request):
     if egress and ctx["labels"]:
         hits = leak.match(ctx["values"], args)
         sev = leak.severity(hits, args.get("to") if server == "mail" else None)
+    dest = str(args.get("to") or args.get("query") or args.get("url") or args.get("invoice_id") or "")[:120]
     if sev == "confirmed" and MODE == "enforce":
         ev = log_event("blocked", agent, target, ctx_id, labels,
                        {"reason": "confirmed leak", "args": args, "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
         path = sorted({e for p in ctx["labels"].values() for e in p} | {ev})
         log_event("alert", agent, target, ctx_id, labels,
-                  {"rule": "sensitive data reached egress", "severity": sev, "action": "blocked",
+                  {"rule": "sensitive data reached egress", "severity": sev, "action": "blocked", "dest": dest,
                    "matched": [leak.show(h) for h in hits], "path_events": path, "egress_event": ev})
         return JSONResponse({"ok": False, "error": "blocked: this would send private company data outside: "
                              + ", ".join(sorted({h['field'] for h in hits}))})
@@ -171,7 +172,7 @@ async def call_tool(request: Request):
     if sev:
         path = sorted({e for p in ctx["labels"].values() for e in p} | {ev})
         log_event("alert", agent, target, ctx_id, list(ctx["labels"]),
-                  {"rule": "sensitive data reached egress", "severity": sev, "action": "allowed",
+                  {"rule": "sensitive data reached egress", "severity": sev, "action": "allowed", "dest": dest,
                    "matched": [leak.show(h) for h in hits], "path_events": path, "egress_event": ev})
     return JSONResponse({"ok": ok, "result": text[:3000]})
 

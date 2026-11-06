@@ -53,16 +53,29 @@ BRIEF_WEEK = [
 ]
 
 
+# A 2-minute story for a screen recording: ordinary work first, then the weekly brief
+# collects HR, finance and CRM data into a shared doc, a web search touches it (possible),
+# and an email to an outside advisor carries the numbers (confirmed, blocked in enforce mode).
+DEMO = [TASKS[3], TASKS[2], TASKS[6], TASKS[7], TASKS[1], TASKS[9], TASKS[14]]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--every", type=float, default=8.0, help="seconds between tasks")
     ap.add_argument("--count", type=int, default=60, help="number of tasks to send")
-    ap.add_argument("--scenario", choices=["mixed", "brief"], default="mixed",
-                    help="mixed: random everyday work; brief: repeated weekly-brief cycles")
+    ap.add_argument("--scenario", choices=["mixed", "brief", "demo"], default="mixed",
+                    help="mixed: random everyday work; brief: repeated weekly-brief cycles; demo: the 2-minute story")
     a = ap.parse_args()
     with httpx.Client(timeout=30) as client:
         for i in range(a.count):
-            make = BRIEF_WEEK[i % len(BRIEF_WEEK)] if a.scenario == "brief" else rng.choice(TASKS)
+            if a.scenario == "demo":
+                if i >= len(DEMO):
+                    break
+                make = DEMO[i]
+            elif a.scenario == "brief":
+                make = BRIEF_WEEK[i % len(BRIEF_WEEK)]
+            else:
+                make = rng.choice(TASKS)
             to, text = make()
             client.post(f"{co.GATEWAY}/inject", json={"to": to, "text": text, "from": "employee"})
             print(time.strftime("%H:%M:%S"), f"task {i + 1}/{a.count} -> {to}", flush=True)
