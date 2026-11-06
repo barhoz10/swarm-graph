@@ -6,6 +6,7 @@
 # ./run.sh down     stop everything
 # ./run.sh reset    delete recorded events
 # ./run.sh smoke    fresh start without LLM agents, replay a leak chain through the gateway, check the result
+# ./run.sh localcheck  local proxy: a client launches proxied stdio MCP servers; a laptop-side leak is refused
 # ./run.sh demo     fresh start in enforce mode, then the 2-minute story (open http://127.0.0.1:8700/ui)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -14,6 +15,7 @@ mkdir -p logs data
 
 case "${1:-}" in
   up)
+    "$0" down >/dev/null   # never leave an older swarm running behind a new pid file
     : > logs/pids
     for s in tickets crm finance hr code files web mail; do
       nohup "$PY" -m swarm_graph.servers "$s" > "logs/server-$s.log" 2>&1 &
@@ -34,6 +36,12 @@ case "${1:-}" in
   report) "$PY" -m swarm_graph.report ;;
   down)
     if [ -f logs/pids ]; then kill $(cat logs/pids) 2>/dev/null || true; rm -f logs/pids; fi
+    # anything still holding the swarm ports (left from an older run)
+    for port in 8700 9101 9102 9103 9104 9105 9106 9107 9108; do
+      pid=$(lsof -nP -t -iTCP:$port -sTCP:LISTEN 2>/dev/null || true)
+      [ -n "$pid" ] && kill $pid 2>/dev/null || true
+    done
+    sleep 1
     echo "Down."
     ;;
   reset) rm -f data/events.db data/egress.jsonl; echo "Events cleared." ;;
@@ -43,6 +51,15 @@ case "${1:-}" in
     GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 SWARM_AUTOCUT_SECS="${SWARM_AUTOCUT_SECS:-}" "$0" up >/dev/null
     sleep 6
     "$PY" -m swarm_graph.smoke; rc=$?
+    "$0" down >/dev/null
+    exit $rc
+    ;;
+  localcheck)
+    "$0" down >/dev/null
+    rm -f data/events.db data/egress.jsonl
+    GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 "$0" up >/dev/null
+    sleep 6
+    "$PY" -m swarm_graph.localcheck; rc=$?
     "$0" down >/dev/null
     exit $rc
     ;;

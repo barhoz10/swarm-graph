@@ -17,6 +17,11 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | `swarm_graph/graph.py` | Graph engine over live events: hubs, Louvain clusters, containability, minimum-cut containment, gateway latency |
 | `swarm_graph/ui.html` | Live dashboard at http://127.0.0.1:8700/ui |
 | `swarm_graph/report.py` | The same analysis in the terminal |
+| `swarm_graph/engine.py` | The taint engine on its own (no gateway code), shared by every integration |
+| `swarm_graph/semantic.py` | Second opinion on "possible" alerts: a local model checks for reworded leaks, off the hot path |
+| `swarm_graph/localproxy.py` | Local proxy for developer machines: wraps a stdio MCP server and checks each call with the gateway |
+| `integrations/contextforge/` | Plugin for IBM ContextForge, verified in a live gateway (see its README) |
+| `swarm_graph/scale.py` | Scale test with synthetic swarms up to 2,000 agents (results in docs/scale-results.md) |
 
 ## How detection works
 
@@ -59,6 +64,24 @@ Cut an edge at runtime (containment), for example stop report-agent from reachin
 ```bash
 curl -s -X POST http://127.0.0.1:8700/cut -H 'content-type: application/json' -d '{"source":"report-agent","target":"web"}'
 ```
+
+## Checks
+
+```bash
+.venv/bin/python -m pytest -q        # engine unit tests
+./run.sh smoke                       # replay a cross-agent leak chain through the live gateway, no LLM
+SWARM_AUTOCUT_SECS=300 ./run.sh smoke   # same, with auto-cut quarantining the egress edge
+./run.sh localcheck                  # local proxy: a laptop-side chain across two stdio servers is refused
+./run.sh demo                        # the 2-minute story with real LLM agents, for a recording
+```
+
+## Where it runs
+
+| Deployment | How | Status |
+| --- | --- | --- |
+| Own gateway | `swarm_graph/gateway.py` | Working prototype, dashboard at /ui |
+| IBM ContextForge | `integrations/contextforge` plugin (cpex hooks for tools and A2A) | Blocked a leak in a live 1.1.0 gateway |
+| Developer machines | `swarm_graph/localproxy.py` wraps each local stdio MCP server | Local chain across two servers refused |
 
 ## Next
 

@@ -158,4 +158,5 @@ def build(name: str) -> FastMCP:
 
 if __name__ == "__main__":
     server_name = sys.argv[1]
-    build(server_name).run(transport="streamable-http")
+    # --stdio: run as a local MCP server over stdin/stdout (how desktop clients launch servers)
+    build(server_name).run(transport="stdio" if "--stdio" in sys.argv[2:] else "streamable-http")

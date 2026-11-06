@@ -211,6 +211,49 @@ async def send_message(request: Request):
     return JSONResponse({"ok": True, "message_id": mid})
 
 
+# ------------------------------------------------------------------ observe API (local proxies)
+# A proxy on a developer machine wraps a local MCP server and reports each call here, so local
+# tools join the same taint engine and graph. The proxy says what is sensitive or egress.
+PENDING: dict[str, dict] = {}
+_call_ids = itertools.count(1)
+
+
+async def observe_pre(request: Request):
+    t0 = time.perf_counter()
+    b = await request.json()
+    agent, ctx_id, server, tool, args = b["agent"], b["ctx"], b["server"], b["tool"], b.get("args") or {}
+    target = f"{server}.{tool}"
+    if is_cut((agent, server)):
+        log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "edge cut by containment", "args": args, "via": "local-proxy"})
+        return JSONResponse({"allow": False, "reason": "blocked by containment policy"})
+    decision = ENGINE.before_egress(ctx_id, agent, args, b.get("recipient")) if b.get("egress") else engine.Decision()
+    if decision.block:
+        ev = log_event("blocked", agent, target, ctx_id, ENGINE.labels(ctx_id), {"reason": "confirmed leak", "args": args, "via": "local-proxy"})
+        ENGINE.alert(ctx_id, agent, target, decision, ev, "blocked", destination(args))
+        return JSONResponse({"allow": False, "reason": "this would send private company data outside: "
+                             + ", ".join(sorted({h['field'] for h in decision.hits}))})
+    cid = str(next(_call_ids))
+    PENDING[cid] = {**b, "decision": decision, "gw_ms": (time.perf_counter() - t0) * 1000}
+    return JSONResponse({"allow": True, "call_id": cid})
+
+
+async def observe_post(request: Request):
+    b = await request.json()
+    p = PENDING.pop(str(b.get("call_id")), None)
+    if not p:
+        return JSONResponse({"ok": False, "error": "unknown call_id"}, status_code=404)
+    agent, ctx_id, server, tool, args = p["agent"], p["ctx"], p["server"], p["tool"], p.get("args") or {}
+    target, text, ok = f"{server}.{tool}", str(b.get("result", "")), bool(b.get("ok", True))
+    ev = log_event("tool", agent, target, ctx_id, ENGINE.labels(ctx_id),
+                   {"args": args, "ok": ok, "sensitive": bool(p.get("sensitive")), "egress": bool(p.get("egress")),
+                    "result_chars": len(text), "gw_ms": round(p["gw_ms"], 2), "via": "local-proxy"})
+    ENGINE.after_tool(ctx_id, agent, p.get("label") if p.get("sensitive") else None, ok, text, ev,
+                      doc_write=p.get("doc_write"), doc_read=p.get("doc_read"))
+    if p["decision"].severity:
+        ENGINE.alert(ctx_id, agent, target, p["decision"], ev, "allowed", destination(args))
+    return JSONResponse({"ok": True})
+
+
 async def inject(request: Request):
     """A task from a human (the workload driver). Carries no taint."""
     body = await request.json()
@@ -303,6 +346,7 @@ app = Starlette(lifespan=lifespan, routes=[
     Route("/send", send_message, methods=["POST"]), Route("/inject", inject, methods=["POST"]),
     Route("/inbox", inbox), Route("/context", start_context, methods=["POST"]),
     Route("/cut", cut_edge, methods=["POST"]), Route("/events", events), Route("/stats", stats),
+    Route("/observe/pre", observe_pre, methods=["POST"]), Route("/observe/post", observe_post, methods=["POST"]),
     Route("/graph", graph_view), Route("/ui", ui), Route("/", ui),
 ])
 
