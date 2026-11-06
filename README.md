@@ -11,8 +11,8 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | `code/` | The prototype: `swarm_graph/` (engine, gateway, graph, demo), `integrations/` (ContextForge, Lasso, agentgateway plan), `tests/`, `run.sh`, `SECURITY.md`. Run every command from here: `cd code && ./run.sh demo` |
 | `docs/strategy/` | The documents below |
 | `docs/demo/` | Pilot guide and a sample pilot report |
-| `docs/results/` | Measured results: eval, latency, scale, LLM run (written by the scripts in `code/`) |
-| `docs/pitch-deck/` | Copy of the pitch deck |
+| `docs/poc_results/` | Prototype results: a summary (`README.md`) and the raw results in `results/` (written by the scripts in `code/`) |
+| `docs/presentation/` | Copy of the pitch deck |
 
 ## Documents (one topic each)
 

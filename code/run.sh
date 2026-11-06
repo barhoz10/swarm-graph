@@ -92,7 +92,7 @@ case "${1:-}" in
     "$0" smoke || rc=1
     SWARM_REDACT=1 SWARM_AUTOCUT_SECS=300 "$0" smoke || rc=1
     "$0" localcheck || rc=1
-    "$PY" -m swarm_graph.evalset >/dev/null && grep "Value matching (inline)" ../docs/results/eval-results.md || rc=1
+    "$PY" -m swarm_graph.evalset >/dev/null && grep "Value matching (inline)" ../docs/poc_results/results/eval-results.md || rc=1
     if [ -x .venv-cf/bin/python ]; then .venv-cf/bin/python -W ignore integrations/contextforge/test_plugin.py || rc=1; fi
     if [ -x .venv-lasso/bin/python ]; then .venv-lasso/bin/python integrations/lasso/check.py || rc=1; fi
     [ $rc = 0 ] && echo "ALL CHECKS PASSED" || echo "SOME CHECKS FAILED"

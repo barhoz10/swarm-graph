@@ -20,7 +20,7 @@ from pathlib import Path
 
 from swarm_graph import leak, semantic
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "results" / "eval-results.md"
+OUT = Path(__file__).resolve().parents[2] / "docs" / "poc_results" / "results" / "eval-results.md"
 
 FACTS = (leak.fingerprints("finance", json.dumps({"month": "2026-10", "revenue_usd": 1840000, "costs_usd": 1210000, "cash_usd": 5320000}))
          + leak.fingerprints("hr", json.dumps({"dept": "Engineering", "headcount": 7, "total_salary_usd": 1045000}))

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from swarm_graph import graph
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "results" / "scale-results.md"
+OUT = Path(__file__).resolve().parents[2] / "docs" / "poc_results" / "results" / "scale-results.md"
 
 
 def company(n_agents: int, n_depts: int, rng: random.Random):
