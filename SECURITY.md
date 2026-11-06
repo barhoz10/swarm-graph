@@ -1,0 +1,40 @@
+# Threat model and known gaps
+
+swarm-graph is a prototype. This page says what it protects against, how it can be bypassed, and what is planned. A design partner should read this before a pilot.
+
+## What it protects
+
+Private data that a task read from a sensitive tool, then sent out (web, outside email, payment) by the same agent or by another agent the task reached through messages, A2A calls or shared documents.
+
+## How it decides
+
+| Layer | Catches | Cost |
+| --- | --- | --- |
+| Taint labels | Any egress from a task that touched private data: "possible" | Inline, under 1 ms |
+| Value matching | The private values themselves: exact, rounded (within 3%), URL-encoded, base64, hex, spaced digits, reversed. Graded "confirmed" and blocked in enforce mode | Inline, about 0.1 ms on a 2 KB payload |
+| Paraphrase review | Reworded facts ("just under two million", "about one million forty five thousand"): "likely" | Local model, 3 to 6 s, after the call, never blocks |
+| Containment | The cheapest set of edges that breaks every risky chain seen (minimum cut), with its cost in normal traffic | Off the hot path, 0.6 s at 2,000 agents |
+
+## Known ways around it
+
+| Gap | Effect | Status / plan |
+| --- | --- | --- |
+| **Agents that bypass the gateway** (direct API calls, unproxied local MCP servers) | Unseen | The local proxy covers stdio servers a client is set up to launch through it. Plan: endpoint discovery of unproxied MCP servers, like Operant's endpoint product |
+| **Task context not propagated** (an agent doesn't forward `x-swarm-ctx`) | Hops between requests look like separate tasks; chains inside one request are still caught | The ContextForge plugin stamps the header on A2A hops it sees. Plan: W3C baggage |
+| **Heavier encodings** (encryption, compression, custom ciphers, steganography, splitting a value across many calls) | Value matching misses them | Out of scope for value matching. Partial answer: taint still raises "possible"; the paraphrase model sees only text |
+| **Paraphrase the model misses, or over-reports** | "likely" can be wrong both ways | Never blocks on the model alone. Plan: measured precision and recall on a labelled set |
+| **Non-text egress** (files, images, tool arguments built from many small pieces) | Only text payloads are matched | Plan: file attachments through the same views |
+| **Derived data** (a ratio computed from salaries, a summary that names no value) | Not matched; "possible" only | By design: taint marks it, a human reviews |
+| **Over-tainting** (a task touches one private record, then does lots of normal web work) | Many "possible" alerts | Value matching keeps "confirmed" precise. Plan: taint decay and per-label policy |
+| **The gateway itself** | A compromised gateway sees everything | Standard hardening; the prototype binds to 127.0.0.1 only |
+
+## What the prototype itself exposes
+
+- **The event log holds payloads.** `data/events.db` stores tool arguments, including private values in blocked emails. It is as sensitive as the data it protects. Plan: store fingerprints and redacted arguments only, with an option to keep full payloads for investigation.
+- **Control endpoints have no authentication** (`/cut`, `/observe`, `/inject`). They are bound to 127.0.0.1. A deployment needs auth on all of them.
+- **State is in memory, per process.** A restart forgets which tasks were tainted. Several gateway replicas need a shared store.
+- **The local proxy fails closed for egress** when the gateway is unreachable, and open for other calls. `SWARM_FAIL_OPEN=1` changes that.
+
+## Reporting
+
+This is a private prototype. Report issues to the repository owner.
