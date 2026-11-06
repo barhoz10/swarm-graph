@@ -27,7 +27,14 @@ Nov 6, 2026 · @bar
 
 ## מפת השחקנים
 
-&#91;embedded content: מפת השחקנים · 6 קבוצות\]
+| קבוצה | מה היא בודקת | שחקנים |
+| --- | --- | --- |
+| DLP | תוכן בכל קריאה, קובץ או הודעה | Cyberhaven, Nightfall, Microsoft Purview, Netskope |
+| gateways ו-SSE | כל קריאה לכלי, ומדיניות גישה | Zscaler, Netskope, IBM ContextForge, Lasso, agentgateway |
+| discovery ו-posture | אילו סוכנים וכלים קיימים, ומה התצורה שלהם | Zenity, Noma, Microsoft Agent 365 |
+| guardrails בזמן ריצה | הסשן של סוכן אחד: prompt injection ותשובות | Lasso, Straiker, Pillar, Prompt Security, Aim, Protect AI, Invariant Labs |
+| פלטפורמות סוכנים | ההגנות המובנות של הפלטפורמה, רק לסוכנים שלה | Microsoft, Salesforce, ServiceNow |
+| גרף ומסלולים בין סוכנים | המסלול בין סוכנים, כלים ו-APIs, ותגובה עליו | Salt, Operant, **Swarm Graph** |
 
 **השורה התחתונה במפה היא שדה הקרב.** Salt מגיעה מאבטחת APIs. הגרף שלה מחבר סוכנים, שרתי MCP, כלים ו-APIs ומזהה מסלולים מסוכנים. Autonomous Defense מבטל גישה של סוכנים, דוחף חסימות ל-WAF ול-API gateways, ומסתיר מידע רגיש ([PR Newswire](https://www.prnewswire.com/news-releases/salt-security-extends-agentic-security-platform-with-autonomous-defense-302921621.html), 28 באוקטובר 2026). בהודעה אין טענה על מעקב אחרי המידע עצמו בין סוכנים. ההבדל שלנו צריך להיות חד: איזה ערך עבר באיזו שרשרת, וכמה עולה לחתוך אותה.
 
