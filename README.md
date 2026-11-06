@@ -82,6 +82,7 @@ SWARM_AUTOCUT_SECS=300 ./run.sh smoke   # same, with auto-cut quarantining the e
 | Own gateway | `swarm_graph/gateway.py` | Working prototype, dashboard at /ui |
 | IBM ContextForge | `integrations/contextforge` plugin (cpex hooks for tools and A2A) | Blocked a leak in a live 1.1.0 gateway |
 | Developer machines | `swarm_graph/localproxy.py` wraps each local stdio MCP server | Local chain across two servers refused |
+| Lasso MCP Gateway | `integrations/lasso` guardrail plugin (one client session = one task) | Blocked an outside email after HR read and a shared doc, 5/5 checks |
 
 ## Next
 
