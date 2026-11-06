@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "env": {"GITHUB_TOKEN": "fake-token-not-real"}},
+    "hr": {"command": "python", "args": ["-m", "swarm_graph.localproxy", "--label", "hr", "--", "python", "-m", "swarm_graph.servers", "hr", "--stdio"]},
+    "company-gateway": {"type": "http", "url": "https://mcp-gw.acme.example/mcp"},
+    "filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}
+  },
+  "projects": {"/Users/x/code/app": {"mcpServers": {"db": {"command": "uvx", "args": ["mcp-server-sqlite"]}}}}
+}
