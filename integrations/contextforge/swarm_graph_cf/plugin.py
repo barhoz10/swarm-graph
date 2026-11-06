@@ -39,7 +39,7 @@ from cpex.framework import (
 )
 from cpex.framework.hooks.http import HttpHeaderPayload
 
-from swarm_graph import engine
+from swarm_graph import engine, leak
 
 AGENT_H, CTX_H = "x-swarm-agent", "x-swarm-ctx"
 
@@ -135,12 +135,14 @@ class SwarmGraphPlugin(Plugin):
         ctx = h.get(CTX_H) or getattr(ag, "session_id", None) or f"{agent}:{gc.request_id}"
         return agent, ctx
 
+    def _externals(self, args: dict) -> list[str]:
+        return leak.external_recipients(args, self.internal_domain, (self.recipient_arg, "cc", "bcc"))
+
     def _is_egress(self, name: str, args: dict) -> bool:
         if name not in self.egress:
             return False
-        to = str(args.get(self.recipient_arg, "")).lower()
-        if self.internal_domain and to.endswith("@" + self.internal_domain):
-            return False   # internal mail stays inside the company
+        if any(k in args for k in (self.recipient_arg, "cc", "bcc")):
+            return bool(self._externals(args))   # internal only if every recipient is internal
         return True
 
     @staticmethod
@@ -162,8 +164,7 @@ class SwarmGraphPlugin(Plugin):
         context.state["swarm"] = {"agent": agent, "ctx": ctx, "args": args, "egress": self._is_egress(payload.name, args)}
         if not context.state["swarm"]["egress"]:
             return ToolPreInvokeResult(continue_processing=True)
-        recipient = args.get(self.recipient_arg) if self.recipient_arg in args else None
-        d = self.engine.before_egress(ctx, agent, args, recipient)
+        d = self.engine.before_egress(ctx, agent, args, leak.single_recipient(self._externals(args)))
         context.state["swarm"]["decision"] = d
         if d.block:
             ev = self.engine.log("blocked", agent, payload.name, ctx, self.engine.labels(ctx),

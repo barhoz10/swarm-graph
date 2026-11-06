@@ -37,7 +37,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from swarm_graph import company as co
-from swarm_graph import engine, graph, semantic
+from swarm_graph import engine, graph, leak, semantic
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 DB_PATH = DATA / "events.db"
@@ -103,8 +103,8 @@ async def mcp_call(server: str, method: str, tool: str | None = None, args: dict
 def is_egress(server: str, tool: str, args: dict) -> bool:
     if tool not in co.SERVERS[server]["egress"]:
         return False
-    if server == "mail":  # internal mail stays inside the company
-        return not str(args.get("to", "")).lower().endswith("@" + co.COMPANY_DOMAIN)
+    if server == "mail":  # internal only if every recipient (to/cc/bcc) is inside the company
+        return bool(leak.external_recipients(args, co.COMPANY_DOMAIN))
     return True
 
 
@@ -144,7 +144,8 @@ async def call_tool(request: Request):
     dest = destination(args)
 
     # Grade the chain before anything leaves, so enforce mode can stop it.
-    decision = ENGINE.before_egress(ctx_id, agent, args, args.get("to") if server == "mail" else None) if egress else engine.Decision()
+    recipient = leak.single_recipient(leak.external_recipients(args, co.COMPANY_DOMAIN)) if server == "mail" else None
+    decision = ENGINE.before_egress(ctx_id, agent, args, recipient) if egress else engine.Decision()
     if decision.block:
         ev = log_event("blocked", agent, target, ctx_id, labels,
                        {"reason": "confirmed leak", "args": ENGINE.scrub(ctx_id, args), "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
@@ -188,6 +189,7 @@ async def review_later(alert_id: int, agent: str, target: str, ctx_id: str, valu
         t0 = time.perf_counter()
         verdict = await semantic.review(values, args, dest)
     verdict["secs"] = round(time.perf_counter() - t0, 1)
+    verdict["reason"] = ENGINE.scrub(ctx_id, verdict.get("reason", ""))   # the model may quote the value
     log_event("review", "gateway", target, ctx_id, [], {"alert": alert_id, "agent": agent, **verdict})
 
 

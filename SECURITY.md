@@ -26,8 +26,14 @@ Private data that a task read from a sensitive tool, then sent out (web, outside
 | **Paraphrase the model misses, or over-reports** | "likely" can be wrong both ways | Never blocks on the model alone. Plan: measured precision and recall on a labelled set |
 | **Non-text egress** (files, images, tool arguments built from many small pieces) | Only text payloads are matched | Plan: file attachments through the same views |
 | **Derived data** (a ratio computed from salaries, a summary that names no value) | Not matched; "possible" only | By design: taint marks it, a human reviews |
-| **Over-tainting** (a task touches one private record, then does lots of normal web work) | Many "possible" alerts | Value matching keeps "confirmed" precise. Plan: taint decay and per-label policy |
+| **Over-tainting** (a task touches one private record, then does lots of normal web work) | Many "possible" alerts | Value matching keeps "confirmed" precise. Company names are alert-only by default. Plan: taint decay and more per-field policy |
+| **Sticky document taint** | A shared doc stays tainted after a clean task overwrites it | Deliberate (conservative): it can add "possible" alerts but never hides a leak. Plan: re-taint on overwrite when the new content holds no private values |
 | **The gateway itself** | A compromised gateway sees everything | Standard hardening; the prototype binds to 127.0.0.1 only |
+
+## Fixed during the night of 2026-11-06
+
+- **Recipient bypass.** A mail call counted as internal when the `to` string *ended* with the company domain, so `"x@evil.com, ceo@acme.example"` went out unchecked. Now every address in to, cc and bcc is parsed, and a call is internal only if all of them are. The owner rule needs a single outside recipient. Fixed in the gateway, the local proxy and both plugins; smoke tests it.
+- **Redaction gaps.** Blocked-event paths (edge cut, server not allowed, peer not allowed) and the paraphrase model's explanation logged raw values. Found with a redacted LLM run; all are scrubbed now, and smoke checks it.
 
 ## What the prototype itself exposes
 

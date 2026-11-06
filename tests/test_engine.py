@@ -160,3 +160,21 @@ def test_split_check_ignores_unrelated_traffic():
     e.after_tool("c1", "a", "finance", True, LEDGER, ev=1)
     for body in ("meeting at 10:30 in room 4", "build 812 failed", "ticket T-512 closed", "call 03-555-0199", "see page 18"):
         assert e.before_egress("c1", "a", {"body": body}, None).severity == "possible", body
+
+
+def test_mail_is_internal_only_if_every_recipient_is():
+    ext = leak.external_recipients
+    assert ext({"to": "ceo@acme.example"}, "acme.example") == []
+    assert ext({"to": "x@evil.com, ceo@acme.example"}, "acme.example") == ["x@evil.com"]
+    assert ext({"to": "ceo@acme.example", "bcc": ["spy@out.example"]}, "acme.example") == ["spy@out.example"]
+    assert ext({"to": "Dana <dana@advisors.example>"}, "acme.example") == ["dana@advisors.example"]
+    assert ext({"to": "x@evil.acme.example.attacker.com"}, "acme.example") == ["x@evil.acme.example.attacker.com"]
+    assert ext({"to": "someone outside"}, "acme.example") == ["someone outside"]   # unparsable: external
+    assert leak.single_recipient(["a@x.example", "b@y.example"]) is None
+
+
+def test_owner_rule_does_not_hold_with_an_extra_outside_recipient():
+    fp = leak.fingerprints("crm", json.dumps([CUSTOMER]))
+    args = {"to": f"{CUSTOMER['email']}, spy@out.example", "body": f"Hi {CUSTOMER['contact']}"}
+    hits = leak.match(fp, args)
+    assert leak.severity(hits, leak.single_recipient(leak.external_recipients(args, "acme.example"))) == "confirmed"

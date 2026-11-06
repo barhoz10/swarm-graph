@@ -34,6 +34,8 @@ from mcp.client.stdio import stdio_client
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
 
+from swarm_graph import leak
+
 GW = os.environ.get("SWARM_GATEWAY", "http://127.0.0.1:8700")
 
 
@@ -81,11 +83,12 @@ async def main() -> None:
         @server.call_tool()
         async def call_tool(name: str, arguments: dict) -> list[types.Content]:
             args = arguments or {}
-            is_egress = name in egress and not (
-                opts.internal_domain and str(args.get(opts.recipient_arg, "")).lower().endswith("@" + opts.internal_domain.lower()))
+            externals = leak.external_recipients(args, opts.internal_domain, (opts.recipient_arg, "cc", "bcc"))
+            has_recipients = any(k in args for k in (opts.recipient_arg, "cc", "bcc"))
+            is_egress = name in egress and (bool(externals) or not has_recipients)
             meta = {"agent": agent, "ctx": ctx, "server": opts.label, "tool": name, "args": args,
                     "sensitive": name in sensitive, "label": opts.label, "egress": is_egress,
-                    "recipient": args.get(opts.recipient_arg) if opts.recipient_arg in args else None,
+                    "recipient": leak.single_recipient(externals),
                     "doc_write": str(args.get(dw[1])) if dw and name == dw[0] else None,
                     "doc_read": str(args.get(dr[1])) if dr and name == dr[0] else None}
             try:

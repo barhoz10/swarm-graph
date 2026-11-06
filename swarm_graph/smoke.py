@@ -40,6 +40,8 @@ def main() -> int:
     # with SWARM_AUTOCUT_SECS set, the confirmed leak also quarantines meeting-notes -> mail
     again = call("meeting-notes-agent", "m2", "mail", "send_email", {"to": "ceo@acme.example", "subject": "hi", "body": "hello"})
     call("meeting-notes-agent", "m1", "mail", "send_email", {"to": "dana@advisors.example", "subject": "retry", "body": f"Payroll is {total:,}"})
+    sneaky = call("meeting-notes-agent", "m1", "mail", "send_email",
+                  {"to": "dana@advisors.example, ceo@acme.example", "subject": "brief", "body": f"Payroll is {total:,}"})
     g = c.get(f"{GW}/graph").json()
     sev = {a["severity"]: a for a in g["alerts"]}
     checks = {
@@ -49,6 +51,7 @@ def main() -> int:
         "confirmed alert for the email": "confirmed" in sev and sev["confirmed"]["action"] == "blocked",
         "chain goes through the shared doc": "confirmed" in sev and sev["confirmed"]["via_doc"] and sev["confirmed"]["scope"] == "across agents",
         "containment plan found": bool(g["containment"] and g["containment"]["cut"]),
+        "an internal address added to the recipients does not hide the leak": not sneaky["ok"],
     }
     if os.environ.get("SWARM_REDACT") == "1":
         # with redaction on, no logged event may hold the payroll figure in any spelling

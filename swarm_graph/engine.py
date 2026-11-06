@@ -20,8 +20,8 @@ from typing import Callable
 
 from swarm_graph import leak
 
-LogFn = Callable[..., int]
-EGRESS_WINDOW = 8   # recent egress payloads per task kept for split detection   # log(kind, agent, target, ctx, labels, detail) -> event id
+LogFn = Callable[..., int]   # log(kind, agent, target, ctx, labels, detail) -> event id
+EGRESS_WINDOW = 8            # recent egress payloads per task kept for split detection
 
 
 @dataclass

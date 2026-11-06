@@ -208,3 +208,30 @@ def match_split(values: list[dict], history: list[str], payload: dict) -> list[d
         elif len(x["v"]) >= SPLIT_MIN and re.sub(r"[^a-z0-9@.]", "", x["v"]) in letters:
             hits.append(x)
     return hits
+
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+")
+RECIPIENT_KEYS = ("to", "cc", "bcc")
+
+
+def external_recipients(args: dict, internal_domain: str = "", keys=RECIPIENT_KEYS) -> list[str]:
+    """Every recipient outside the company, from to/cc/bcc (strings, comma lists, lists, display names).
+    A mail call is internal only if ALL its recipients are internal: "x@evil.com, ceo@acme.example" is not.
+    A non-empty recipient field with no parsable address counts as external (unknown destination)."""
+    dom = "@" + internal_domain.lower() if internal_domain else None
+    out = []
+    for k in keys:
+        v = args.get(k)
+        if v is None:
+            continue
+        for item in (v if isinstance(v, (list, tuple)) else [v]):
+            addrs = _EMAIL.findall(str(item))
+            if not addrs and str(item).strip():
+                out.append(str(item).strip().lower())
+            out += [a.lower() for a in addrs if not (dom and a.lower().endswith(dom))]
+    return out
+
+
+def single_recipient(externals: list[str]) -> str | None:
+    """The one outside recipient, for the owner rule; None when there are several (never 'owner')."""
+    return externals[0] if len(externals) == 1 else None

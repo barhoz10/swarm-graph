@@ -27,7 +27,7 @@ from typing import Any
 from mcp_gateway.plugins.base import GuardrailPlugin, PluginContext
 from mcp_gateway.plugins.manager import register_plugin
 
-from swarm_graph import engine
+from swarm_graph import engine, leak
 
 
 class _Log:
@@ -80,10 +80,15 @@ class SwarmGraphGuardrail(GuardrailPlugin):
     def _key(c: PluginContext) -> str:
         return f"{c.server_name}/{c.capability_name}/{json.dumps(c.arguments or {}, sort_keys=True, default=str)}"
 
+    def _externals(self, args: dict) -> list[str]:
+        return leak.external_recipients(args, self.internal, (self.recipient_arg, "cc", "bcc"))
+
     def _is_egress(self, server: str, tool: str, args: dict) -> bool:
         if tool not in self.egress.get(server, set()):
             return False
-        return not (self.internal and str(args.get(self.recipient_arg, "")).lower().endswith("@" + self.internal))
+        if any(k in args for k in (self.recipient_arg, "cc", "bcc")):
+            return bool(self._externals(args))   # internal only if every recipient is internal
+        return True
 
     def process_request(self, c: PluginContext) -> dict | None:
         if c.capability_type != "tool":
@@ -91,7 +96,7 @@ class SwarmGraphGuardrail(GuardrailPlugin):
         args = c.arguments or {}
         target = f"{c.server_name}.{c.capability_name}"
         egress = self._is_egress(c.server_name, c.capability_name, args)
-        d = self.engine.before_egress(self.ctx, self.agent, args, args.get(self.recipient_arg)) if egress else engine.Decision()
+        d = self.engine.before_egress(self.ctx, self.agent, args, leak.single_recipient(self._externals(args))) if egress else engine.Decision()
         if d.block:
             ev = self.engine.log("blocked", self.agent, target, self.ctx, self.engine.labels(self.ctx),
                                  {"reason": "confirmed leak", "args": self.engine.scrub(self.ctx, args), "via": "lasso"})
