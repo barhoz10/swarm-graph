@@ -27,7 +27,7 @@ A security layer for agent networks. It sits where agents call tools and each ot
 
 ## Why now, and why us
 
-- Multi-agent orchestration doubled in a year (KPMG: 9% to 18% of companies). A2A has 150+ supporting organizations.
+- Orchestrating multiple agents across workflows doubled in one quarter, from 9% to 18% of large US companies ([KPMG AI Pulse, Q2 2026](https://kpmg.com/kpmg-us/content/dam/kpmg/pdf/2026/aipulsesurvey-q2.pdf); 204 leaders at $1B+ companies). A2A has 150+ supporting organizations.
 - Gateways (Zscaler, Netskope, Operant, Lasso) and DLP (Cyberhaven, Nightfall, Purview) inspect each call. In public material we found **no one** who tracks chains across agents or plans containment on a graph.
 - We ship as a plugin on gateways companies already run, not as one more gateway.
 
