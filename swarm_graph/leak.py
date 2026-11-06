@@ -187,3 +187,24 @@ def redact(obj, values: list[dict]):
     if isinstance(obj, (int, float)) and not isinstance(obj, bool):
         return one(str(obj)) if any(abs(obj - v) <= 0.03 * abs(v) for v, _ in nums) else obj
     return obj
+
+
+SPLIT_MIN = 6   # only long values are checked across calls; short ones would match by chance
+
+
+def match_split(values: list[dict], history: list[str], payload: dict) -> list[dict]:
+    """Private values spread over several egress calls of one task ("1,8" then "40,000").
+    Joins the recent payloads in order: digits are checked as one run, strings with spaces collapsed."""
+    texts = history + [json.dumps(payload, ensure_ascii=False)]
+    joined = "".join(texts).lower()
+    digits = re.sub(r"\D", "", "".join(texts))
+    letters = re.sub(r"[^a-z0-9@.]", "", joined)
+    hits = []
+    for x in values:
+        if x["kind"] == "n":
+            d = str(int(x["v"]))
+            if len(d) >= SPLIT_MIN and d in digits:
+                hits.append(x)
+        elif len(x["v"]) >= SPLIT_MIN and re.sub(r"[^a-z0-9@.]", "", x["v"]) in letters:
+            hits.append(x)
+    return hits

@@ -13,13 +13,15 @@ so graph.analyse and the dashboard work on data from either integration.
 """
 from __future__ import annotations
 
+import json
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Callable
 
 from swarm_graph import leak
 
-LogFn = Callable[..., int]   # log(kind, agent, target, ctx, labels, detail) -> event id
+LogFn = Callable[..., int]
+EGRESS_WINDOW = 8   # recent egress payloads per task kept for split detection   # log(kind, agent, target, ctx, labels, detail) -> event id
 
 
 @dataclass
@@ -27,6 +29,7 @@ class Decision:
     severity: str | None = None          # None (no taint), "possible", "owner", "confirmed"
     hits: list[dict] = field(default_factory=list)
     block: bool = False
+    split: bool = False                  # the value was assembled from several egress calls
 
     @property
     def matched(self) -> list[str]:
@@ -88,9 +91,19 @@ class Engine:
         if not c["labels"]:
             return Decision()
         hits = leak.match(c["values"], args)
+        split = False
+        history = c.setdefault("egress", [])
+        if not hits and history:
+            # Nothing in this payload alone: check it together with this task's recent egress
+            hits = leak.match_split(c["values"], history, args)
+            split = bool(hits)
         sev = leak.severity(hits, recipient)
         blocking = [h for h in hits if h["field"] not in leak.ALERT_ONLY]   # alert-only fields never block alone
-        return Decision(sev, hits, block=(sev == "confirmed" and self.enforce and bool(blocking)))
+        d = Decision(sev, hits, block=(sev == "confirmed" and self.enforce and bool(blocking)), split=split)
+        if not d.block:   # this payload is going out: remember it for split detection
+            history.append(json.dumps(args, ensure_ascii=False)[:1000])
+            del history[:-EGRESS_WINDOW]
+        return d
 
     def after_tool(self, ctx_id: str, agent: str, label: str | None, ok: bool, result_text: str, ev: int,
                    doc_write: str | None = None, doc_read: str | None = None) -> None:
@@ -117,6 +130,8 @@ class Engine:
         matched = [f"{h['label']}.{h['field']}" for h in decision.hits] if self.redact else decision.matched
         detail = {"rule": "sensitive data reached egress", "severity": decision.severity, "action": action,
                   "dest": self.scrub(ctx_id, dest), "matched": matched, "path_events": path, "egress_event": ev}
+        if decision.split:
+            detail["split"] = True   # assembled from several calls; earlier parts already left
         if decision.severity == "confirmed" and action == "allowed":
             detail["policy"] = "alert only: " + ", ".join(sorted({h["field"] for h in decision.hits}))
         return self.log("alert", agent, target, ctx_id, list(c["labels"]), detail)

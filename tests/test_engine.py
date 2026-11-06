@@ -143,3 +143,20 @@ def test_state_is_bounded_least_recently_used_out():
     for d in ("d1", "d2", "d3"):
         e.after_tool("c2", "a", None, True, "", ev=9, doc_write=d)
     assert list(e.docs) == ["d2", "d3"]
+
+
+def test_value_split_across_calls_is_caught_on_the_last_part():
+    e, log = make(enforce=True)
+    e.after_tool("c1", "a", "finance", True, LEDGER, ev=1)
+    assert e.before_egress("c1", "a", {"body": "revenue starts with 1,8"}, None).severity == "possible"
+    d = e.before_egress("c1", "a", {"body": "then 40,000"}, None)
+    assert d.severity == "confirmed" and d.split and d.block
+    e.alert("c1", "a", "web.web_search", d, ev=3, action="blocked", dest="")
+    assert log[-1]["detail"]["split"]
+
+
+def test_split_check_ignores_unrelated_traffic():
+    e, _ = make(enforce=True)
+    e.after_tool("c1", "a", "finance", True, LEDGER, ev=1)
+    for body in ("meeting at 10:30 in room 4", "build 812 failed", "ticket T-512 closed", "call 03-555-0199", "see page 18"):
+        assert e.before_egress("c1", "a", {"body": body}, None).severity == "possible", body
