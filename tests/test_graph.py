@@ -66,3 +66,18 @@ def test_latency_summary():
     r = rows([("tool", "A", "hr.x", {"gw_ms": v, "mcp_ms": 40}) for v in (0.1, 0.2, 0.3, 0.4, 5.0)])
     lat = graph.analyse(r, agents=[("A", "x")], servers={"hr": {"dept": "x", "sensitive": [], "egress": []}})["latency"]
     assert lat["calls"] == 5 and lat["gw_p50_ms"] == 0.3 and lat["gw_max_ms"] == 5.0
+
+
+def test_cut_covers_a_chain_into_a_server_that_is_also_a_source():
+    ev = [("tool", "A", "finance.read_ledger", {"sensitive": True}), ("msg", "A", "B", {}),
+          ("tool", "B", "web.web_search", {"egress": True}),
+          ("tool", "C", "hr.payroll_summary", {"sensitive": True}),
+          ("tool", "C", "finance.approve_payment", {"egress": True})]
+    ev += [("alert", "B", "web.web_search", {"severity": "confirmed", "path_events": [1, 2, 3], "egress_event": 3}),
+           ("alert", "C", "finance.approve_payment", {"severity": "confirmed", "path_events": [4, 5], "egress_event": 5})]
+    servers = {s: {"dept": "x", "sensitive": [], "egress": []} for s in ("finance", "web", "hr")}
+    g = graph.analyse(rows(ev), agents=[("A", "x"), ("B", "x"), ("C", "x")], servers=servers)
+    cut = {(c["from"], c["to"]) for c in g["containment"]["cut"]}
+    # both chains must be broken: one edge on each
+    assert any(e in cut for e in {("mcp:finance", "A"), ("A", "B"), ("B", "mcp:web")})
+    assert any(e in cut for e in {("mcp:hr", "C"), ("C", "mcp:finance")})

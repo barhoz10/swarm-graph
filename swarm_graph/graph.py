@@ -170,6 +170,24 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
             return (e["agent"], _srv(server))
         return None
 
+    def role_edge(e: dict):
+        """flow_edge for the containment graph: a sensitive read leaves a "src:" node and an egress enters an
+        "out:" node, so one server can be both a source and a way out (finance: read_ledger and approve_payment)
+        without its chains dropping out of the minimum cut."""
+        fe = flow_edge(e)
+        if not fe or e["kind"] == "msg":
+            return fe
+        server = e["target"].split(".", 1)[0]
+        d = e["detail"]
+        if d.get("sensitive") and fe[0] == _srv(server):
+            return (f"src:{server}", fe[1])
+        if fe[1] == _srv(server) and (d.get("egress") or d.get("reason") == "confirmed leak"):
+            return (fe[0], f"out:{server}")
+        return fe
+
+    def shown(n: str) -> str:
+        return _srv(n[4:]) if n.startswith(("src:", "out:")) else n
+
     reviews = {e["detail"].get("alert"): e["detail"] for e in ev if e["kind"] == "review"}
     alerts, flow = [], nx.DiGraph()
     for e in ev:
@@ -194,21 +212,24 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
                        "via_doc": any(h["from"].startswith("doc:") or h["to"].startswith("doc:") for h in hops),
                        "review": {k: rv[k] for k in ("reveals", "facts", "reason", "secs") if k in rv} if rv else None})
         if sev in RISKY:
-            for h in hops:
-                flow.add_edge(h["from"], h["to"])
+            for pid in d.get("path_events", []):
+                p = by_id.get(pid)
+                re_ = p and role_edge(p)
+                if re_:
+                    flow.add_edge(*re_)
 
     # ---------------------------------------------------------- surgical containment
     # Cost of cutting an edge = how many normal events use it (business disruption).
-    use = Counter()
+    use = Counter()          # by role edge (what the cut graph uses)
     for e in ev:
         if e["kind"] in ("tool", "msg"):
-            fe = flow_edge(e)
+            fe = role_edge(e)
             if fe:
                 use[fe] += 1
     plan = None
     if flow.number_of_edges():
-        srcs = [n for n in flow if n.startswith("mcp:") and flow.in_degree(n) == 0]
-        sinks = [n for n in flow if n.startswith("mcp:") and flow.out_degree(n) == 0]
+        srcs = [n for n in flow if n.startswith("src:")]
+        sinks = [n for n in flow if n.startswith("out:")]
         cap = nx.DiGraph()
         for a, b in flow.edges():
             cap.add_edge(a, b, capacity=max(1, use[(a, b)]))
@@ -221,7 +242,7 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
             cut = sorted((a, b) for a, b in cap.edges() if a in reach and b not in reach and "SRC" not in (a, b) and "SNK" not in (a, b))
             egress_agents = sorted({a["agent"] for a in alerts if a["severity"] in RISKY})
             iso_cost = sum(w for (a, b), w in use.items() if a in egress_agents or b in egress_agents)
-            plan = {"cut": [{"from": a, "to": b, "traffic": use[(a, b)]} for a, b in cut],
+            plan = {"cut": [{"from": shown(a), "to": shown(b), "traffic": use[(a, b)]} for a, b in cut],
                     "cost": int(cost), "isolate_agents": egress_agents, "isolate_cost": iso_cost,
                     "total_traffic": sum(use.values())}
 
