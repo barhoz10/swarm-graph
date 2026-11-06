@@ -19,3 +19,6 @@ packages = ["swarm_graph", "swarm_graph_cf"]
 [tool.setuptools.package-dir]
 swarm_graph = "swarm_graph"
 swarm_graph_cf = "integrations/contextforge/swarm_graph_cf"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -142,6 +142,7 @@ def analyse(rows, agents: list | None = None, servers: dict | None = None) -> di
             return (e["agent"], e["target"])
         if e["kind"] in ("tool", "blocked"):
             server, tool = e["target"].split(".", 1)
+            tool = tool.replace("-", "_")      # ContextForge names tools with hyphens (write-doc)
             if server == "files" and tool in ("write_doc", "read_doc"):
                 doc = f"doc:{e['detail'].get('args', {}).get('doc', '?')}"
                 return (e["agent"], doc) if tool == "write_doc" else (doc, e["agent"])

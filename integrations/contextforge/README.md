@@ -20,6 +20,23 @@ uv pip install --python .venv-cf/bin/python mcp-contextforge-gateway -e .
 
 The test runs the plugin through ContextForge's own `PluginManager` (the same path the gateway uses) and replays the chain: HR read, A2A hop, shared doc, outside email. Result: 7 of 7 checks pass, and the email is blocked.
 
+## Verified in a live ContextForge gateway
+
+Run on 2026-11-06 against mcp-contextforge-gateway 1.1.0 on 127.0.0.1:4444, with five swarm-graph MCP servers registered (hr, files, web, mail, finance). `live_check.sh` sends JSON-RPC `tools/call` requests through the gateway:
+
+| Step | Call | Result |
+| --- | --- | --- |
+| 1 | payroll-check-agent: `hr-payroll-summary` | Passes. The task is tainted `hr` |
+| 2 | payroll-check-agent: `files-write-doc` weekly-brief | Passes. The doc is tainted |
+| 3 | meeting-notes-agent, a different task: `files-read-doc` weekly-brief | Passes. The task inherits `hr` through the doc |
+| 4 | meeting-notes-agent: `mail-send-email` to dana@advisors.example, "Payroll is 1.05M" | **Blocked**: JSON-RPC error `Plugin Violation: This call would send private company data outside (total_salary_usd)`. The mail server never received it |
+| 5 | Same task: email to ceo@acme.example | Passes (internal) |
+| 6 | Same task: `web-web-search` "market salary trends" | Passes, alert `possible` |
+
+The graph engine reads the plugin's events: two alerts, both "across agents, through a shared document", and a suggested cut of `doc:weekly-brief -> meeting-notes-agent`.
+
+Local run settings (all on 127.0.0.1): `AUTH_REQUIRED=false`, `SSRF_ALLOW_LOCALHOST=true`, `PLUGINS_ENABLED=true`, `PLUGINS_CONFIG_FILE=integrations/contextforge/config.yaml`, header passthrough as below, and secrets from `python -m mcpgateway.scripts.init_secrets`. RBAC still needs an admin token (`python -m mcpgateway.utils.create_jwt_token`).
+
 To load it in a running gateway: `PLUGINS_ENABLED=true PLUGINS_CONFIG_FILE=integrations/contextforge/config.yaml`. Set `sensitive_tools` and `egress_tools` to your ContextForge tool names.
 
 ## Notes and limits
@@ -27,4 +44,5 @@ To load it in a running gateway: `PLUGINS_ENABLED=true PLUGINS_CONFIG_FILE=integ
 - Tested with mcp-contextforge-gateway 1.1.0 and cpex 0.1.4. In cpex, `mode: sequential` can block and `audit` only observes. Older docs call these `enforce` and `permissive`.
 - **Task context.** Taint follows a task by `x-swarm-ctx`. The plugin sets it on every A2A hop it sees. Agents calling tools must forward it, the way they forward tracing headers. Without it, each request is its own task, so chains inside one agent are still caught but hops are not. The production path is W3C `baggage`, which ContextForge already propagates.
 - `ToolPreInvokePayload.headers` is deprecated in cpex 0.1.4 in favour of `extensions.http.headers`. The plugin reads the old field for now.
-- State is in memory, per gateway process. Several gateway replicas would need a shared store (for example Redis).
+- **State is shared per process, not per plugin instance.** ContextForge builds a plugin manager per request context, so an instance's own fields don't outlive one request. State is in memory per gateway process. Several workers or replicas would need a shared store (for example Redis).
+- **Headers need passthrough.** Plugins only see headers that ContextForge passes through. Set `ENABLE_HEADER_PASSTHROUGH=true` and allow `X-Swarm-Agent` and `X-Swarm-Ctx`. A registered server's own `passthrough_headers` overrides the global list, so set it per gateway too (`PUT /gateways/{id}`).

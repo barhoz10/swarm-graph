@@ -18,6 +18,7 @@ graph engine read them unchanged.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -64,6 +65,20 @@ class _Log:
             return cur.lastrowid
 
 
+# ContextForge builds a plugin manager (and so a plugin instance) per request context.
+# Taint must outlive one request, so the engine is shared per process, one per events file.
+_ENGINES: dict[tuple[str, bool], engine.Engine] = {}
+_ENGINES_LOCK = threading.Lock()
+
+
+def _shared_engine(db_path: str, enforce: bool) -> engine.Engine:
+    key = (str(Path(db_path).resolve()), enforce)
+    with _ENGINES_LOCK:
+        if key not in _ENGINES:
+            _ENGINES[key] = engine.Engine(_Log(db_path), enforce=enforce)
+        return _ENGINES[key]
+
+
 def _headers(h: Any) -> dict[str, str]:
     if h is None:
         return {}
@@ -102,15 +117,21 @@ class SwarmGraphPlugin(Plugin):
         # (Older ContextForge docs call these "enforce" and "permissive"; cpex 0.1.4 maps enforce -> sequential.)
         mode = str(getattr(config.mode, "value", config.mode)).lower()
         enforce = mode not in ("audit", "fire_and_forget", "disabled", "permissive") and cfg.get("block_confirmed", True)
-        self.engine = engine.Engine(_Log(cfg.get("events_db", "data/contextforge-events.db")), enforce=enforce)
+        self.engine = _shared_engine(cfg.get("events_db", "data/contextforge-events.db"), enforce)
 
     # ------------------------------------------------------------ identity
-    def _who(self, payload_headers: Any, context: PluginContext) -> tuple[str, str]:
-        h = _headers(payload_headers)
+    def _who(self, payload_headers: Any, context: PluginContext, extensions: Any = None) -> tuple[str, str]:
+        """Who is calling, and for which task. In order: cpex agent extension (agent_id, session_id),
+        x-swarm-* headers (extensions.http, then the deprecated payload.headers), then the gateway user."""
+        h = {**_headers(payload_headers)}
+        http = getattr(extensions, "http", None) if extensions is not None else None
+        if http is not None:
+            h.update(_headers(getattr(http, "headers", None)))
+        ag = getattr(extensions, "agent", None) if extensions is not None else None
         gc = context.global_context
         user = gc.user if isinstance(gc.user, str) else (gc.user or {}).get("email") if isinstance(gc.user, dict) else None
-        agent = h.get(AGENT_H) or user or "unknown-agent"
-        ctx = h.get(CTX_H) or f"{agent}:{gc.request_id}"
+        agent = h.get(AGENT_H) or getattr(ag, "agent_id", None) or user or "unknown-agent"
+        ctx = h.get(CTX_H) or getattr(ag, "session_id", None) or f"{agent}:{gc.request_id}"
         return agent, ctx
 
     def _is_egress(self, name: str, args: dict) -> bool:
@@ -126,9 +147,17 @@ class SwarmGraphPlugin(Plugin):
         return str(args.get("to") or args.get("query") or args.get("url") or "")[:120]
 
     # ------------------------------------------------------------ hooks
-    async def tool_pre_invoke(self, payload: ToolPreInvokePayload, context: PluginContext) -> ToolPreInvokeResult:
-        agent, ctx = self._who(payload.headers, context)
+    async def tool_pre_invoke(self, payload: ToolPreInvokePayload, context: PluginContext, extensions: Any = None) -> ToolPreInvokeResult:
+        agent, ctx = self._who(payload.headers, context, extensions)
         args = payload.args or {}
+        if os.environ.get("SWARM_CF_DEBUG") == "1":
+            http = getattr(extensions, "http", None)
+            self.engine.log("debug", agent, payload.name, ctx, [], {
+                "payload_headers": sorted(_headers(payload.headers)),
+                "ext_http_headers": sorted(_headers(getattr(http, "headers", None))) if http else None,
+                "ext_agent": getattr(extensions, "agent", None).model_dump() if getattr(extensions, "agent", None) else None,
+                "ext_slots": [k for k, v in (extensions.model_dump().items() if extensions is not None else []) if v],
+                "user": str(context.global_context.user)[:80]})
         context.state["swarm"] = {"agent": agent, "ctx": ctx, "args": args, "egress": self._is_egress(payload.name, args)}
         if not context.state["swarm"]["egress"]:
             return ToolPreInvokeResult(continue_processing=True)
@@ -149,7 +178,7 @@ class SwarmGraphPlugin(Plugin):
                     details={"matched": d.matched, "labels": self.engine.labels(ctx)}))
         return ToolPreInvokeResult(continue_processing=True)
 
-    async def tool_post_invoke(self, payload: ToolPostInvokePayload, context: PluginContext) -> ToolPostInvokeResult:
+    async def tool_post_invoke(self, payload: ToolPostInvokePayload, context: PluginContext, extensions: Any = None) -> ToolPostInvokeResult:
         st = context.state.get("swarm") or {}
         agent, ctx = st.get("agent", "unknown-agent"), st.get("ctx", f"unknown:{context.global_context.request_id}")
         args = st.get("args", {})
@@ -168,9 +197,9 @@ class SwarmGraphPlugin(Plugin):
             self.engine.alert(ctx, agent, payload.name, d, ev, "allowed", self._dest(args))
         return ToolPostInvokeResult(continue_processing=True)
 
-    async def agent_pre_invoke(self, payload: AgentPreInvokePayload, context: PluginContext) -> AgentPreInvokeResult:
+    async def agent_pre_invoke(self, payload: AgentPreInvokePayload, context: PluginContext, extensions: Any = None) -> AgentPreInvokeResult:
         """A2A hop: caller -> payload.agent_id. The callee's task inherits the caller's taint."""
-        caller, caller_ctx = self._who(payload.headers, context)
+        caller, caller_ctx = self._who(payload.headers, context, extensions)
         callee = payload.agent_id
         ev = self.engine.log("msg", caller, callee, caller_ctx, self.engine.labels(caller_ctx), {"via": "a2a"})
         callee_ctx = f"{callee}:{context.global_context.request_id}"

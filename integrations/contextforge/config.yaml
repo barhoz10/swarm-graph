@@ -12,6 +12,7 @@ plugins:
     mode: "sequential"       # sequential: can block confirmed leaks | audit: alert only (older docs: enforce / permissive)
     priority: 40
     conditions: []
+    capabilities: ["read_headers", "read_agent"]   # identity and task context from extensions.http / extensions.agent
     config:
       events_db: "data/contextforge-events.db"
       internal_domain: "acme.example"
