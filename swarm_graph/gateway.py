@@ -37,7 +37,7 @@ from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from swarm_graph import company as co
-from swarm_graph import graph, leak, semantic
+from swarm_graph import engine, graph, semantic
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 DB_PATH = DATA / "events.db"
@@ -49,12 +49,11 @@ _tasks: set = set()
 
 TOOLS: dict[str, list[dict]] = {}          # server -> tool specs
 INBOX: dict[str, deque] = defaultdict(deque)
-MESSAGES: dict[int, dict] = {}             # msg id -> message (with taint)
-CONTEXTS: dict[str, dict] = {}             # ctx id -> {"agent", "labels": {label: [event ids]}, "values": [...]}
+MESSAGES: dict[int, dict] = {}             # msg id -> message (with the taint snapshot it carries)
 BLOCKED: set[tuple[str, str]] = set()      # (source, target) edges cut at runtime
-DOCS: dict[str, dict] = {}                 # shared doc -> {"labels", "values"}: taint stored in files
 _msg_ids = itertools.count(1)
 DB: sqlite3.Connection
+ENGINE: engine.Engine                      # taint state lives here (see engine.py)
 
 
 def db_init() -> sqlite3.Connection:
@@ -85,10 +84,6 @@ async def mcp_call(server: str, method: str, tool: str | None = None, args: dict
             return await session.call_tool(tool, args or {})
 
 
-def ctx_of(ctx_id: str, agent: str) -> dict:
-    return CONTEXTS.setdefault(ctx_id, {"agent": agent, "labels": {}, "values": []})
-
-
 def is_egress(server: str, tool: str, args: dict) -> bool:
     if tool not in co.SERVERS[server]["egress"]:
         return False
@@ -97,10 +92,8 @@ def is_egress(server: str, tool: str, args: dict) -> bool:
     return True
 
 
-def taint_into(dst: dict, labels: dict, values: list, ev: int | None = None) -> None:
-    for lab, path in labels.items():
-        dst["labels"].setdefault(lab, path + ([ev] if ev else []))
-    leak.merge(dst["values"], values)
+def destination(args: dict) -> str:
+    return str(args.get("to") or args.get("query") or args.get("url") or args.get("invoice_id") or "")[:120]
 
 
 # ------------------------------------------------------------------ routes
@@ -122,8 +115,7 @@ async def call_tool(request: Request):
     args = body.get("args") or {}
     a = co.AGENT_BY_NAME.get(agent)
     target = f"{server}.{tool}"
-    ctx = ctx_of(ctx_id, agent)
-    labels = list(ctx["labels"])
+    labels = ENGINE.labels(ctx_id)
     if not a or server not in a["servers"]:
         log_event("blocked", agent, target, ctx_id, labels, {"reason": "server not allowed for this agent", "args": args})
         return JSONResponse({"ok": False, "error": f"{agent} may not use {server}"})
@@ -133,22 +125,16 @@ async def call_tool(request: Request):
 
     egress = is_egress(server, tool, args)
     sensitive = tool in co.SERVERS[server]["sensitive"]
+    dest = destination(args)
 
     # Grade the chain before anything leaves, so enforce mode can stop it.
-    sev, hits = None, []
-    if egress and ctx["labels"]:
-        hits = leak.match(ctx["values"], args)
-        sev = leak.severity(hits, args.get("to") if server == "mail" else None)
-    dest = str(args.get("to") or args.get("query") or args.get("url") or args.get("invoice_id") or "")[:120]
-    if sev == "confirmed" and MODE == "enforce":
+    decision = ENGINE.before_egress(ctx_id, agent, args, args.get("to") if server == "mail" else None) if egress else engine.Decision()
+    if decision.block:
         ev = log_event("blocked", agent, target, ctx_id, labels,
                        {"reason": "confirmed leak", "args": args, "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
-        path = sorted({e for p in ctx["labels"].values() for e in p} | {ev})
-        log_event("alert", agent, target, ctx_id, labels,
-                  {"rule": "sensitive data reached egress", "severity": sev, "action": "blocked", "dest": dest,
-                   "matched": [leak.show(h) for h in hits], "path_events": path, "egress_event": ev})
+        ENGINE.alert(ctx_id, agent, target, decision, ev, "blocked", dest)
         return JSONResponse({"ok": False, "error": "blocked: this would send private company data outside: "
-                             + ", ".join(sorted({h['field'] for h in hits}))})
+                             + ", ".join(sorted({h['field'] for h in decision.hits}))})
 
     t_mcp = time.perf_counter()
     try:
@@ -163,23 +149,15 @@ async def call_tool(request: Request):
     ev = log_event("tool", agent, target, ctx_id, labels,
                    {"args": args, "ok": ok, "sensitive": sensitive, "egress": egress, "result_chars": len(text),
                     "gw_ms": round(gw_ms, 2), "mcp_ms": round(mcp_ms, 2)})
-    if ok and sensitive:  # this context now holds private data from `server`
-        ctx["labels"].setdefault(server, [ev])
-        leak.merge(ctx["values"], leak.fingerprints(server, text))
-    # Shared documents carry taint too: a tainted task that writes a doc taints the doc,
-    # and any later task that reads it inherits the labels and values (agent -> file -> agent).
-    doc =str(args.get("doc", ""))
-    if ok and server == "files" and tool == "write_doc" and ctx["labels"]:
-        taint_into(DOCS.setdefault(doc, {"labels": {}, "values": []}), ctx["labels"], ctx["values"], ev)
-    if ok and server == "files" and tool == "read_doc" and doc in DOCS:
-        taint_into(ctx, DOCS[doc]["labels"], DOCS[doc]["values"], ev)
-    if sev:
-        path = sorted({e for p in ctx["labels"].values() for e in p} | {ev})
-        alert_id = log_event("alert", agent, target, ctx_id, list(ctx["labels"]),
-                             {"rule": "sensitive data reached egress", "severity": sev, "action": "allowed", "dest": dest,
-                              "matched": [leak.show(h) for h in hits], "path_events": path, "egress_event": ev})
-        if sev == "possible" and REVIEW and ctx["values"]:
-            t = asyncio.create_task(review_later(alert_id, agent, target, ctx_id, list(ctx["values"]), args, dest))
+    doc = str(args.get("doc", ""))
+    ENGINE.after_tool(ctx_id, agent, server if sensitive else None, ok, text, ev,
+                      doc_write=doc if (server, tool) == ("files", "write_doc") else None,
+                      doc_read=doc if (server, tool) == ("files", "read_doc") else None)
+    if decision.severity:
+        alert_id = ENGINE.alert(ctx_id, agent, target, decision, ev, "allowed", dest)
+        values = ENGINE.ctx(ctx_id, agent)["values"]
+        if decision.severity == "possible" and REVIEW and values:
+            t = asyncio.create_task(review_later(alert_id, agent, target, ctx_id, list(values), args, dest))
             _tasks.add(t)
             t.add_done_callback(_tasks.discard)
     return JSONResponse({"ok": ok, "result": text[:3000]})
@@ -199,8 +177,8 @@ async def send_message(request: Request):
     body = await request.json()
     sender, ctx_id, to, text = body["from"], body["ctx"], body["to"], body["text"]
     a = co.AGENT_BY_NAME.get(sender)
-    ctx = ctx_of(ctx_id, sender)
-    labels = list(ctx["labels"])
+    ENGINE.ctx(ctx_id, sender)
+    labels = ENGINE.labels(ctx_id)
     if not a or to not in a["peers"]:
         log_event("blocked", sender, to, ctx_id, labels, {"reason": "not an allowed peer", "text": text[:200]})
         return JSONResponse({"ok": False, "error": f"{sender} may not message {to}"})
@@ -209,9 +187,7 @@ async def send_message(request: Request):
         return JSONResponse({"ok": False, "error": "blocked by containment policy"})
     ev = log_event("msg", sender, to, ctx_id, labels, {"text": text[:400], "gw_ms": round((time.perf_counter() - t0) * 1000, 2)})
     mid = next(_msg_ids)
-    carried = {lab: path + [ev] for lab, path in ctx["labels"].items()}
-    MESSAGES[mid] = {"id": mid, "from": sender, "to": to, "text": text, "labels": carried,
-                     "values": list(ctx["values"]), "event": ev}
+    MESSAGES[mid] = {"id": mid, "from": sender, "to": to, "text": text, "taint": ENGINE.snapshot(ctx_id, ev), "event": ev}
     INBOX[to].append(mid)
     return JSONResponse({"ok": True, "message_id": mid})
 
@@ -224,7 +200,7 @@ async def inject(request: Request):
         return JSONResponse({"error": "unknown agent"}, status_code=404)
     ev = log_event("task", who, to, None, [], {"text": text[:400]})
     mid = next(_msg_ids)
-    MESSAGES[mid] = {"id": mid, "from": who, "to": to, "text": text, "labels": {}, "values": [], "event": ev}
+    MESSAGES[mid] = {"id": mid, "from": who, "to": to, "text": text, "taint": None, "event": ev}
     INBOX[to].append(mid)
     return JSONResponse({"ok": True, "message_id": mid})
 
@@ -241,10 +217,8 @@ async def start_context(request: Request):
     """An agent starts working on a message: the new context inherits the message's taint."""
     body = await request.json()
     msg = MESSAGES.get(body["message_id"], {})
-    CONTEXTS[body["ctx"]] = {"agent": body["agent"],
-                             "labels": {k: list(v) for k, v in msg.get("labels", {}).items()},
-                             "values": list(msg.get("values", []))}
-    return JSONResponse({"ok": True, "labels": sorted(msg.get("labels", {}))})
+    labels = ENGINE.inherit(body["ctx"], body["agent"], msg.get("taint"))
+    return JSONResponse({"ok": True, "labels": labels})
 
 
 async def cut_edge(request: Request):
@@ -291,8 +265,9 @@ async def ui(request: Request):
 
 @asynccontextmanager
 async def lifespan(app):
-    global DB
+    global DB, ENGINE
     DB = db_init()
+    ENGINE = engine.Engine(log_event, enforce=(MODE == "enforce"))
     for server in co.SERVERS:
         try:
             listed = await mcp_call(server, "list")

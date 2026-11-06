@@ -1,0 +1,77 @@
+"""Unit tests for the taint engine and value matching. Run: .venv/bin/python -m pytest -q"""
+import json
+
+from swarm_graph import company as co
+from swarm_graph import engine, leak
+
+LEDGER = json.dumps({"month": "2026-10", "revenue_usd": 1840000, "costs_usd": 1210000, "cash_usd": 5320000})
+CUSTOMER = co.CUSTOMERS[0]
+
+
+def make(enforce=False):
+    log = []
+
+    def fn(kind, agent, target, ctx, labels=None, detail=None):
+        log.append({"kind": kind, "agent": agent, "target": target, "ctx": ctx, "labels": labels, "detail": detail})
+        return len(log)
+    return engine.Engine(fn, enforce=enforce), log
+
+
+def test_no_taint_no_alert():
+    e, _ = make()
+    assert e.before_egress("c1", "a", {"query": "1,840,000"}, None).severity is None
+
+
+def test_confirmed_after_sensitive_read():
+    e, _ = make(enforce=True)
+    e.after_tool("c1", "forecast-agent", "finance", True, LEDGER, ev=1)
+    d = e.before_egress("c1", "forecast-agent", {"body": "Q4 revenue was $1.84M"}, None)
+    assert d.severity == "confirmed" and d.block
+    assert "finance.revenue_usd=1,840,000" in d.matched
+
+
+def test_possible_when_payload_is_clean():
+    e, _ = make(enforce=True)
+    e.after_tool("c1", "a", "finance", True, LEDGER, ev=1)
+    d = e.before_egress("c1", "a", {"query": "latest market trends"}, None)
+    assert d.severity == "possible" and not d.block
+
+
+def test_monitor_mode_never_blocks():
+    e, _ = make(enforce=False)
+    e.after_tool("c1", "a", "finance", True, LEDGER, ev=1)
+    assert not e.before_egress("c1", "a", {"body": "revenue 1840000"}, None).block
+
+
+def test_owner_when_customer_gets_own_data():
+    e, _ = make(enforce=True)
+    e.after_tool("c1", "am", "crm", True, json.dumps([CUSTOMER]), ev=1)
+    d = e.before_egress("c1", "am", {"to": CUSTOMER["email"], "body": f"Hi {CUSTOMER['contact']}"}, CUSTOMER["email"])
+    assert d.severity == "owner" and not d.block
+
+
+def test_taint_crosses_agents_through_a_message():
+    e, _ = make(enforce=True)
+    e.after_tool("c1", "payroll", "finance", True, LEDGER, ev=1)
+    snap = e.snapshot("c1", via_event=2)
+    assert e.inherit("c2", "report", snap) == ["finance"]
+    d = e.before_egress("c2", "report", {"query": "revenue 1.84 million"}, None)
+    assert d.severity == "confirmed"
+
+
+def test_taint_crosses_agents_through_a_shared_doc():
+    e, log = make(enforce=True)
+    e.after_tool("w", "report", "finance", True, LEDGER, ev=1)
+    e.after_tool("w", "report", None, True, "{}", ev=2, doc_write="weekly-brief")
+    e.after_tool("r", "meeting-notes", None, True, "...", ev=3, doc_read="weekly-brief")
+    d = e.before_egress("r", "meeting-notes", {"to": "x@outside.example", "body": "cash is 5.3m"}, "x@outside.example")
+    assert d.severity == "confirmed"
+    alert = e.alert("r", "meeting-notes", "mail.send_email", d, ev=4, action="blocked", dest="x@outside.example")
+    assert log[alert - 1]["detail"]["path_events"] == [1, 2, 3, 4]   # read, write, read, egress
+
+
+def test_rewritten_numbers_match_within_3_percent():
+    fp = leak.fingerprints("finance", LEDGER)
+    for text in ("1,840,000", "$1.84M", "1.8 million", "1840k"):
+        assert leak.match(fp, {"t": text}), text
+    assert not leak.match(fp, {"t": "about 2.5 million"})

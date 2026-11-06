@@ -5,6 +5,7 @@
 # ./run.sh report   traffic, graph and chain alerts
 # ./run.sh down     stop everything
 # ./run.sh reset    delete recorded events
+# ./run.sh smoke    fresh start without LLM agents, replay a leak chain through the gateway, check the result
 # ./run.sh demo     fresh start in enforce mode, then the 2-minute story (open http://127.0.0.1:8700/ui)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,8 +23,10 @@ case "${1:-}" in
     nohup "$PY" -m swarm_graph.gateway > logs/gateway.log 2>&1 &
     echo $! >> logs/pids
     sleep 4
-    nohup "$PY" -m swarm_graph.agents > logs/agents.log 2>&1 &
-    echo $! >> logs/pids
+    if [ "${SWARM_NO_AGENTS:-0}" != "1" ]; then
+      nohup "$PY" -m swarm_graph.agents > logs/agents.log 2>&1 &
+      echo $! >> logs/pids
+    fi
     echo "Up (mode: ${GATEWAY_MODE:-monitor}). Dashboard: http://127.0.0.1:8700/ui  Send work with: ./run.sh drive"
     ;;
   drive) shift; "$PY" -m swarm_graph.driver "$@" ;;
@@ -34,6 +37,15 @@ case "${1:-}" in
     echo "Down."
     ;;
   reset) rm -f data/events.db data/egress.jsonl; echo "Events cleared." ;;
+  smoke)
+    "$0" down >/dev/null
+    rm -f data/events.db data/egress.jsonl
+    GATEWAY_MODE=enforce SWARM_REVIEW=0 SWARM_NO_AGENTS=1 "$0" up >/dev/null
+    sleep 6
+    "$PY" -m swarm_graph.smoke; rc=$?
+    "$0" down >/dev/null
+    exit $rc
+    ;;
   demo)
     "$0" down >/dev/null
     rm -f data/events.db data/egress.jsonl

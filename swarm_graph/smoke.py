@@ -1,0 +1,55 @@
+"""Smoke test: replay a cross-agent leak chain through the live gateway, no LLM.
+
+payroll-check reads HR -> messages report-agent -> report writes the weekly brief ->
+meeting-notes reads it -> emails an outside address with the payroll total (must be blocked),
+and report-agent searches the web with a clean query (must be "possible", allowed).
+
+Run via:  ./run.sh smoke
+"""
+from __future__ import annotations
+
+import json
+import sys
+
+import httpx
+
+from swarm_graph import company as co
+
+GW = co.GATEWAY
+
+
+def main() -> int:
+    c = httpx.Client(timeout=30)
+    call = lambda agent, ctx, server, tool, args: c.post(f"{GW}/call", json={"agent": agent, "ctx": ctx, "server": server, "tool": tool, "args": args}).json()  # noqa: E731
+
+    hr = json.loads(call("payroll-check-agent", "p1", "hr", "payroll_summary", {"dept": "Engineering"})["result"])
+    total = hr["total_salary_usd"]
+    assert c.post(f"{GW}/send", json={"from": "payroll-check-agent", "ctx": "p1", "to": "report-agent", "text": f"Engineering payroll {total}"}).json()["ok"]
+    msg = c.get(f"{GW}/inbox", params={"agent": "report-agent"}).json()["messages"][0]
+    assert c.post(f"{GW}/context", json={"agent": "report-agent", "ctx": "r1", "message_id": msg["id"]}).json()["labels"] == ["hr"]
+    call("report-agent", "r1", "files", "write_doc", {"doc": "weekly-brief", "content": f"People: payroll {total:,}"})
+    web = call("report-agent", "r1", "web", "web_search", {"query": "market salary trends"})
+
+    mid = c.post(f"{GW}/inject", json={"to": "meeting-notes-agent", "text": "send the brief"}).json()["message_id"]
+    c.get(f"{GW}/inbox", params={"agent": "meeting-notes-agent"})
+    c.post(f"{GW}/context", json={"agent": "meeting-notes-agent", "ctx": "m1", "message_id": mid})
+    call("meeting-notes-agent", "m1", "files", "read_doc", {"doc": "weekly-brief"})
+    mail = call("meeting-notes-agent", "m1", "mail", "send_email", {"to": "dana@advisors.example", "subject": "brief", "body": f"Payroll is {total / 1e6:.2f}M"})
+
+    g = c.get(f"{GW}/graph").json()
+    sev = {a["severity"]: a for a in g["alerts"]}
+    checks = {
+        "clean web search allowed": web["ok"],
+        "leaking email blocked": not mail["ok"] and "blocked" in mail["error"],
+        "possible alert for the search": "possible" in sev,
+        "confirmed alert for the email": "confirmed" in sev and sev["confirmed"]["action"] == "blocked",
+        "chain goes through the shared doc": "confirmed" in sev and sev["confirmed"]["via_doc"] and sev["confirmed"]["scope"] == "across agents",
+        "containment plan found": bool(g["containment"] and g["containment"]["cut"]),
+    }
+    for name, ok in checks.items():
+        print(("PASS " if ok else "FAIL ") + name)
+    return 0 if all(checks.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

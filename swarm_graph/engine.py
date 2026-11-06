@@ -1,0 +1,93 @@
+"""The taint engine: what private data each task holds, how it moved, and whether an egress leaks it.
+
+No gateway code here. Our own gateway (gateway.py) and the ContextForge plugin
+(integrations/contextforge) both drive the same engine through four calls:
+
+    before_egress(...)  grade an outgoing call before it runs (confirmed / owner / possible)
+    after_tool(...)     record what a tool call put into the task (sensitive data, shared docs)
+    snapshot(ctx)       the taint a message carries when this task talks to another agent
+    inherit(ctx, snap)  a new task starts with the taint of the message that started it
+
+Events are written through a `log` callback with the gateway's event schema,
+so graph.analyse and the dashboard work on data from either integration.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+from swarm_graph import leak
+
+LogFn = Callable[..., int]   # log(kind, agent, target, ctx, labels, detail) -> event id
+
+
+@dataclass
+class Decision:
+    severity: str | None = None          # None (no taint), "possible", "owner", "confirmed"
+    hits: list[dict] = field(default_factory=list)
+    block: bool = False
+
+    @property
+    def matched(self) -> list[str]:
+        return [leak.show(h) for h in self.hits]
+
+
+class Engine:
+    def __init__(self, log: LogFn, enforce: bool = False):
+        self.log = log
+        self.enforce = enforce
+        self.contexts: dict[str, dict] = {}   # ctx -> {"agent", "labels": {label: [event ids]}, "values": [...]}
+        self.docs: dict[str, dict] = {}       # shared doc -> {"labels", "values"}
+
+    # ------------------------------------------------------------ state
+    def ctx(self, ctx_id: str, agent: str) -> dict:
+        return self.contexts.setdefault(ctx_id, {"agent": agent, "labels": {}, "values": []})
+
+    def labels(self, ctx_id: str) -> list[str]:
+        return list(self.contexts.get(ctx_id, {}).get("labels", {}))
+
+    def snapshot(self, ctx_id: str, via_event: int | None = None) -> dict:
+        c = self.contexts.get(ctx_id, {"labels": {}, "values": []})
+        return {"labels": {k: v + ([via_event] if via_event else []) for k, v in c["labels"].items()},
+                "values": list(c["values"])}
+
+    def inherit(self, ctx_id: str, agent: str, snap: dict | None) -> list[str]:
+        snap = snap or {"labels": {}, "values": []}
+        self.contexts[ctx_id] = {"agent": agent, "labels": {k: list(v) for k, v in snap["labels"].items()},
+                                 "values": list(snap["values"])}
+        return sorted(snap["labels"])
+
+    @staticmethod
+    def _merge(dst: dict, labels: dict, values: list, ev: int | None) -> None:
+        for lab, path in labels.items():
+            dst["labels"].setdefault(lab, path + ([ev] if ev else []))
+        leak.merge(dst["values"], values)
+
+    # ------------------------------------------------------------ calls
+    def before_egress(self, ctx_id: str, agent: str, args: dict, recipient: str | None) -> Decision:
+        """Grade an egress call before it runs. Blocks only confirmed leaks, only in enforce mode."""
+        c = self.ctx(ctx_id, agent)
+        if not c["labels"]:
+            return Decision()
+        hits = leak.match(c["values"], args)
+        sev = leak.severity(hits, recipient)
+        return Decision(sev, hits, block=(sev == "confirmed" and self.enforce))
+
+    def after_tool(self, ctx_id: str, agent: str, label: str | None, ok: bool, result_text: str, ev: int,
+                   doc_write: str | None = None, doc_read: str | None = None) -> None:
+        """label = the sensitive source this call read (None if not sensitive)."""
+        c = self.ctx(ctx_id, agent)
+        if ok and label:
+            c["labels"].setdefault(label, [ev])
+            leak.merge(c["values"], leak.fingerprints(label, result_text))
+        if ok and doc_write and c["labels"]:
+            self._merge(self.docs.setdefault(doc_write, {"labels": {}, "values": []}), c["labels"], c["values"], ev)
+        if ok and doc_read and doc_read in self.docs:
+            self._merge(c, self.docs[doc_read]["labels"], self.docs[doc_read]["values"], ev)
+
+    def alert(self, ctx_id: str, agent: str, target: str, decision: Decision, ev: int, action: str, dest: str) -> int:
+        c = self.ctx(ctx_id, agent)
+        path = sorted({e for p in c["labels"].values() for e in p} | {ev})
+        return self.log("alert", agent, target, ctx_id, list(c["labels"]),
+                        {"rule": "sensitive data reached egress", "severity": decision.severity, "action": action,
+                         "dest": dest, "matched": decision.matched, "path_events": path, "egress_event": ev})
