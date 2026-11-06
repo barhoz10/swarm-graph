@@ -25,6 +25,7 @@
 | **תוסף ContextForge** | אומת ב-gateway חי (1.1.0): מייל החוצה נחסם, מייל פנימי וחיפוש נקי עברו. השרשרת כולה, כולל קפיצות A2A, נעקבת | `integrations/contextforge/` |
 | **תוסף Lasso** | אומת מקצה לקצה, 5/5 בדיקות. **מצאתי באג ב-Lasso עצמו** (שורה אחת) | `integrations/lasso/` |
 | **Proxy מקומי** | client מפעיל שני שרתי MCP דרך ה-proxy, ושרשרת ביניהם נחסמת | `swarm_graph/localproxy.py`, `./run.sh localcheck` |
+| **סיווג אוטומטי של כלים** | מציע אילו כלים רגישים ואילו מוציאים מידע החוצה, לפי התיאור שלהם. על 21 הכלים שלנו: 20 נכונים, 0 פספוסים | `swarm_graph/classify.py` |
 | **Discovery** | כלי שקורא את הגדרות Claude Desktop, Cursor, Claude Code ו-Windsurf, ומראה אילו שרתי MCP לא מוגנים | `swarm_graph/discover.py` |
 | **עמידות להצפנה ולפיצול** | base64, hex, URL, ספרות מופרדות וטקסט הפוך נתפסים עכשיו (קודם רק טקסט רגיל). גם ערך שמפוצל בין כמה קריאות ("1,8" ואחר כך "40,000") נתפס. 0 false positives, 0.1ms | `swarm_graph/leak.py`, `engine.py` |
 | **מדידה** | value matching: 1.00 / 0.68. המודל: 1.00 / 0.95. שניהם יחד: 1.00 / 1.00 (30 מקרים) | `docs/eval-results.md` |

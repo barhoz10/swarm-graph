@@ -48,6 +48,8 @@ Every integration drives the same engine (`swarm_graph/engine.py`) and writes th
 | `swarm_graph/semantic.py` | Second opinion on "possible" alerts: a local model checks for reworded leaks, off the hot path |
 | `swarm_graph/localproxy.py` | Local proxy for developer machines: wraps a stdio MCP server and checks each call with the gateway |
 | `integrations/contextforge/` | Plugin for IBM ContextForge, verified in a live gateway (see its README) |
+| `swarm_graph/classify.py` | Suggests which tools are sensitive or egress from each MCP server's tool list (onboarding; a person confirms) |
+| `swarm_graph/discover.py` | Finds MCP servers that local clients launch outside any coverage |
 | `swarm_graph/scale.py` | Scale test with synthetic swarms up to 2,000 agents (results in docs/scale-results.md) |
 
 ## How detection works

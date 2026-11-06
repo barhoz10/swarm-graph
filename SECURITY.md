@@ -28,6 +28,7 @@ Private data that a task read from a sensitive tool, then sent out (web, outside
 | **Derived data** (a ratio computed from salaries, a summary that names no value) | Not matched; "possible" only | By design: taint marks it, a human reviews |
 | **Over-tainting** (a task touches one private record, then does lots of normal web work) | Many "possible" alerts | Value matching keeps "confirmed" precise. Company names are alert-only by default. Plan: taint decay and more per-field policy |
 | **Sticky document taint** | A shared doc stays tainted after a clean task overwrites it | Deliberate (conservative): it can add "possible" alerts but never hides a leak. Plan: re-taint on overwrite when the new content holds no private values |
+| **Misclassified tools** (a new tool that posts outside, not marked egress) | Unseen | `swarm_graph/classify.py` suggests classes from tool names and descriptions: 20 of 21 of our tools right, 0 missed, 1 over-flagged. The descriptions were written by us, so third-party servers will be harder; a person confirms |
 | **The gateway itself** | A compromised gateway sees everything | Standard hardening; the prototype binds to 127.0.0.1 only |
 
 ## Fixed during the night of 2026-11-06
