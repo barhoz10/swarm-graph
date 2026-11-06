@@ -90,14 +90,65 @@ def log_event(kind: str, agent: str, target: str, ctx: str | None, labels: list[
     return cur.lastrowid
 
 
+class PooledSession:
+    """One long-lived MCP session per backend server, instead of connect + initialize on every call.
+
+    The MCP client's context managers must be entered and exited in the same task, so a background
+    task owns the session; calls from request handlers use it directly. A failed call marks the
+    session dead and the owner reconnects; the call is retried once on the new session."""
+
+    def __init__(self, server: str):
+        self.url = f"http://127.0.0.1:{co.SERVERS[server]['port']}/mcp"
+        self.session: ClientSession | None = None
+        self.ready = asyncio.Event()
+        self.dead = asyncio.Event()
+        self.stop = asyncio.Event()
+        self.task: asyncio.Task | None = None
+
+    async def _own(self):
+        while not self.stop.is_set():
+            try:
+                async with streamablehttp_client(self.url) as (read, write, _), ClientSession(read, write) as s:
+                    await s.initialize()
+                    self.session, self.dead = s, asyncio.Event()
+                    self.ready.set()
+                    await asyncio.wait([asyncio.create_task(self.dead.wait()), asyncio.create_task(self.stop.wait())],
+                                       return_when=asyncio.FIRST_COMPLETED)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[gateway] session to {self.url} failed: {exc}")
+                await asyncio.sleep(0.5)
+            finally:
+                self.session = None
+                self.ready.clear()
+
+    async def get(self) -> ClientSession:
+        if self.task is None or self.task.done():
+            self.task = asyncio.create_task(self._own())
+        await asyncio.wait_for(self.ready.wait(), timeout=10)
+        return self.session
+
+    async def close(self):
+        self.stop.set()
+        if self.task:
+            await asyncio.wait([self.task], timeout=5)
+
+
+POOL: dict[str, PooledSession] = {}
+
+
 async def mcp_call(server: str, method: str, tool: str | None = None, args: dict | None = None):
-    url = f"http://127.0.0.1:{co.SERVERS[server]['port']}/mcp"
-    async with streamablehttp_client(url) as (read, write, _):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
+    pooled = POOL.setdefault(server, PooledSession(server))
+    for attempt in (1, 2):
+        session = await pooled.get()
+        try:
             if method == "list":
                 return await session.list_tools()
             return await session.call_tool(tool, args or {})
+        except Exception:  # noqa: BLE001
+            pooled.dead.set()             # reconnect, then retry once
+            if attempt == 2:
+                raise
+            await asyncio.sleep(0.05)
 
 
 def is_egress(server: str, tool: str, args: dict) -> bool:
@@ -326,8 +377,18 @@ async def stats(request: Request):
                          "blocked": cut_list()})
 
 
+_GRAPH_CACHE: dict = {"last": -1, "out": None}
+
+
 async def graph_view(request: Request):
-    out = graph.analyse(_rows())
+    # The analysis is CPU-heavy (0.6 s at 2,000 agents): never on the event loop that serves tool
+    # calls, and only when there are new events since the last one.
+    last = DB.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0]
+    if _GRAPH_CACHE["last"] != last:
+        rows = _rows()
+        _GRAPH_CACHE["out"] = await asyncio.to_thread(graph.analyse, rows)
+        _GRAPH_CACHE["last"] = last
+    out = dict(_GRAPH_CACHE["out"])
     out["mode"] = MODE
     out["cut"] = [c.split(" (")[0] for c in cut_list()]
     return JSONResponse(out)
@@ -351,6 +412,8 @@ async def lifespan(app):
             TOOLS[server] = []
     print(f"[gateway] mode={MODE} tools:", {s: len(t) for s, t in TOOLS.items()})
     yield
+    for pooled in POOL.values():
+        await pooled.close()
 
 
 app = Starlette(lifespan=lifespan, routes=[
