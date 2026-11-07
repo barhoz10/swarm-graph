@@ -1,6 +1,7 @@
 # Influence-to-Action Security: When Agent Networks Promote Untrusted Inputs into Authority
 
-**Status:** Research / strategic option for founder review — not an implemented feature or an agreed pivot.  
+**Status:** Research / strategic option for founder review — not an implemented feature or an agreed pivot.
+**Buyer mapping:** CISO for security sign-off; business workflow owner and AI Platform for operational ROI; see [Buyer, Budget and Value Validation](buyer-budget-and-value-validation.md).  
 **Date:** 2026-11-07  
 **Related:** [Strategic options](agent-network-research-directions.md) · [Agent evolution / CISO wedge](agent-evolution-ciso-wedge.md) · [Product spec](product-spec.md)
 

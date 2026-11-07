@@ -26,6 +26,7 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | `docs/strategy/pitch-definition.md` | The pitch: the one-pager to send, how the deck and demo fit, the demo itself, audiences, script, versions, hard questions |
 | `docs/strategy/safe-autonomy-strategy.md` | The partner's original safe-autonomy direction, kept as written. Its ideas are folded into the documents above |
 | `docs/strategy/agent-network-research-directions.md` | **New research options for founder review**: cross-agent influence, emergent behavior, RSI/evolution, business-aware containment, and exploratory ideas; CISO buying triggers and tests |
+| `docs/strategy/buyer-budget-and-value-validation.md` | **Who buys and who pays:** CISO vs CTO/CIO/AI Platform, budget discovery, ROI model, interview scorecard and fair A/B/C proof gates |
 | `docs/strategy/influence-to-action-research.md` | **Influence / authority propagation**: how untrusted content or incorrect decisions become sensitive actions through agent networks, evidence levels, mitigations and a buyer demo |
 | `docs/strategy/agent-evolution-ciso-wedge.md` | **RSI / agent evolution option**: how self-modifying agents change skills and controls, descendant containment, CISO buying case and go/no-go criteria |
 | `docs/strategy/outreach-drafts.md` | Outreach drafts, nothing sent |

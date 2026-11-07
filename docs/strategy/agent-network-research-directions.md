@@ -2,7 +2,7 @@
 
 **Status:** Founder discussion map / hypotheses; not a change to the current approved product or roadmap.  
 **Date:** 2026-11-07  
-**Companion deep dives:** [Influence-to-Action Security](influence-to-action-research.md) · [Agent Evolution / RSI and CISO buying wedge](agent-evolution-ciso-wedge.md) · [Preserved Safe Autonomy Strategy](safe-autonomy-strategy.md)
+**Companion deep dives:** [Influence-to-Action Security](influence-to-action-research.md) · [Agent Evolution / RSI and CISO buying wedge](agent-evolution-ciso-wedge.md) · [Preserved Safe Autonomy Strategy](safe-autonomy-strategy.md) · [Buyer, budgets and value validation](buyer-budget-and-value-validation.md)
 
 ## TL;DR
 
@@ -14,6 +14,8 @@ Keep distinct, testable options:
 3. **Agent Evolution / RSI Security:** track agent-created code, skills, harness changes, replication and descendants; quarantine a compromised lineage without losing the entire fleet.
 4. **Business-Aware Swarm Control:** calculate enforceable responses that reduce risk **and** preserve valid business work — the shared economic outcome across all options.
 5. **Longer-term research bets:** Hidden Influence Graph / Swarm MRI, Swarm Collider / Immune Lab, counterfactual safety testing and proactive topology redesign.
+
+**GTM hypothesis (not a decision):** CISO is often the security sign-off or co-buyer, **not automatically the budget owner**. Test CTO / VP Engineering / Head of AI Platform as operational champions and possible economic buyers for safe AI evolution; map CIO / CAIO budgets where enterprise AI rollout is the funded program. See [buyer, budget and ROI framework](buyer-budget-and-value-validation.md).
 
 **CISO north star:** **more consequential autonomous work safely approved and completed, with faster, narrower containment and evidence of what was actually controlled**. None of these new capabilities are shipped today.
 

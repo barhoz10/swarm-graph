@@ -3,6 +3,7 @@
 **Status:** Strategic option for founder review; NOT a decided pivot or shipped product.  
 **Date:** 2026-11-07  
 **Owner decision needed:** Do we pursue an early buyer wedge around uncontrolled agent evolution, and which use case is painful enough for a paid pilot?
+**GTM buyer update:** CISO is a critical risk approver/co-buyer; test **Head of AI Platform / CTO / VP Engineering** as operational champion and potential economic buyer. Qualification, buyer-budget map and measured ROI: [Buyer, Budget and Value Validation](buyer-budget-and-value-validation.md).
 
 ## TL;DR
 
