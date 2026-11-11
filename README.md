@@ -14,6 +14,9 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | `docs/poc_results/` | Prototype results: a summary (`README.md`) and the raw results in `results/` (written by the scripts in `code/`) |
 | `docs/presentation/` | Copy of the pitch deck |
 | `docs/lab/` | The lab: a simulated bank with agents, MCP tools and skills, flows, scenarios and a pressure taxonomy (Excalidraw diagrams + docs) |
+| `docs/research/` | Research: the company brain layer, and the prompt for finding companies that run multi-agent systems |
+| `docs/strategy/direction-2026-11.md` | What the week of Nov 6-11 taught us: now vs vision, personal agents, company brain, context integrity, the agentic workforce (proposal, not a decision) |
+| `docs/strategy/discovery-log.md` | Customer conversations log and the standard questions |
 | `docs/reviews/` | External reviews of the strategy, saved as received (not yet applied) |
 
 ## Documents (one topic each)
