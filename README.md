@@ -28,6 +28,8 @@ Everything runs locally on `127.0.0.1`. All company data is fake. Egress tools (
 | `docs/strategy/icp-definition.md` | Who we sell to first, and how to qualify them |
 | `docs/strategy/market-and-threats.md` | The market, the players, and why it is or is not dangerous for us |
 | `docs/strategy/pitch-definition.md` | The pitch: the one-pager to send, how the deck and demo fit, the demo itself, audiences, script, versions, hard questions |
+| `docs/strategy/generated-capabilities-agent-worlds-2026-11.md` | [Research hypothesis] Agent World Compiler: immediate agent-security wedge plus Generated Internet vision; compares with current Swarm Graph, not a pivot |
+| `docs/strategy/agent-worlds-validation-gates-2026-11.md` | [Research hypothesis] Buyer interviews, incumbent baselines, five-arm experiment and explicit decision gates |
 | `docs/strategy/safe-autonomy-strategy.md` | The partner's original safe-autonomy direction, kept as written. Its ideas are folded into the documents above |
 | `docs/strategy/outreach-drafts.md` | Outreach drafts, nothing sent |
 
